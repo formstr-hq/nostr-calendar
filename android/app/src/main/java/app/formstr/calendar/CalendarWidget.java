@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.CalendarContract;
 import android.util.Log;
@@ -36,16 +37,39 @@ public class CalendarWidget extends AppWidgetProvider {
     private static final String TAG = "CalendarWidget";
     private static final String PREFS_NAME = "CapacitorStorage";
     private static final String EVENTS_KEY = "cal:events";
+    /** Intent extra MainActivity turns into in-app navigation. */
+    static final String EXTRA_OPEN_ROUTE = "openRoute";
+
     static final class WidgetEvent {
         final String title;
         final long displayBegin;
         final boolean allDay;
+        /** In-app route to this event's details page (LocalEventPage). */
+        final String route;
 
-        WidgetEvent(String title, long displayBegin, boolean allDay) {
+        WidgetEvent(String title, long displayBegin, boolean allDay, String localEventId) {
             this.title = title;
             this.displayBegin = displayBegin;
             this.allDay = allDay;
+            this.route = localEventRoute(localEventId, displayBegin);
         }
+    }
+
+    /**
+     * ROUTES.LocalEventPage in src/utils/routingHelper.ts. The occurrence
+     * start selects the tapped occurrence of a recurring event.
+     */
+    static String localEventRoute(String localEventId, long occurrenceStart) {
+        return "/local-event/" + Uri.encode(localEventId)
+                + "?occurrenceStart=" + occurrenceStart;
+    }
+
+    /**
+     * Same shape as deviceEventStableId() in src/utils/deviceCalendarAdapter.ts,
+     * which is what the app's event page resolves device events by.
+     */
+    static String deviceEventStableId(long calendarId, long eventId) {
+        return "device:" + calendarId + ":" + eventId;
     }
 
     @Override
@@ -93,14 +117,26 @@ public class CalendarWidget extends AppWidgetProvider {
         try {
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_calendar);
 
-            // Tap anywhere to open the app
+            // Tap the header/background to open the app.
             Intent launchIntent = new Intent(context, MainActivity.class);
             launchIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent launchPending = PendingIntent.getActivity(
                     context, 0, launchIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             views.setOnClickPendingIntent(R.id.widget_root, launchPending);
-            views.setPendingIntentTemplate(R.id.widget_event_list, launchPending);
+
+            // Tap an event row to open its details. Each row's fill-in intent
+            // adds EXTRA_OPEN_ROUTE, which Android only merges into a *mutable*
+            // template (an immutable one silently drops it on API 31+).
+            Intent eventIntent = new Intent(context, MainActivity.class);
+            eventIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int mutable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    ? PendingIntent.FLAG_MUTABLE
+                    : 0;
+            PendingIntent eventTemplate = PendingIntent.getActivity(
+                    context, 1, eventIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | mutable);
+            views.setPendingIntentTemplate(R.id.widget_event_list, eventTemplate);
 
             // Date header: day name (small) + date (large)
             Date now = new Date();
@@ -170,6 +206,7 @@ public class CalendarWidget extends AppWidgetProvider {
                     continue;
                 }
 
+                String id = event.optString("id", "");
                 long begin = event.optLong("begin", 0);
                 long end = event.optLong("end", 0);
                 long duration = Math.max(0L, end - begin);
@@ -191,7 +228,7 @@ public class CalendarWidget extends AppWidgetProvider {
                             rangeEnd
                     );
                     if (nextOccurrence >= 0) {
-                        result.add(new WidgetEvent(title, nextOccurrence, allDay));
+                        result.add(new WidgetEvent(title, nextOccurrence, allDay, id));
                     }
                     continue;
                 }
@@ -199,7 +236,7 @@ public class CalendarWidget extends AppWidgetProvider {
                 // Keep events that have not fully ended yet and start within the seven-day window.
                 long effectiveEnd = end > 0 ? end : begin;
                 if (effectiveEnd >= now && begin <= rangeEnd) {
-                    result.add(new WidgetEvent(title, begin, allDay));
+                    result.add(new WidgetEvent(title, begin, allDay, id));
                 }
             }
         } catch (JSONException e) {
@@ -240,6 +277,8 @@ public class CalendarWidget extends AppWidgetProvider {
                 CalendarContract.Instances.BEGIN,
                 CalendarContract.Instances.END,
                 CalendarContract.Instances.ALL_DAY,
+                CalendarContract.Instances.CALENDAR_ID,
+                CalendarContract.Instances.EVENT_ID,
         };
         ContentResolver resolver = context.getContentResolver();
         try (Cursor cursor = resolver.query(
@@ -255,12 +294,15 @@ public class CalendarWidget extends AppWidgetProvider {
                 long begin = cursor.getLong(1);
                 long end = cursor.getLong(2);
                 boolean allDay = cursor.getInt(3) == 1;
+                long calendarId = cursor.getLong(4);
+                long eventId = cursor.getLong(5);
                 long effectiveEnd = end > 0 ? end : begin;
                 if (effectiveEnd < now || begin > rangeEnd) continue;
                 if (title == null || title.isEmpty()) {
                     title = context.getString(R.string.widget_untitled);
                 }
-                result.add(new WidgetEvent(title, begin, allDay));
+                result.add(new WidgetEvent(
+                        title, begin, allDay, deviceEventStableId(calendarId, eventId)));
             }
         } catch (Exception e) {
             Log.e(TAG, "Failed to read device calendar events", e);

@@ -73,7 +73,9 @@ public class CalendarWidgetService extends RemoteViewsService {
                     CalendarWidget.formatEventTime(context, event)
             );
             views.setTextViewText(R.id.widget_event_title, event.title);
-            views.setOnClickFillInIntent(R.id.widget_event_item, new Intent());
+            Intent fillIn = new Intent();
+            fillIn.putExtra(CalendarWidget.EXTRA_OPEN_ROUTE, event.route);
+            views.setOnClickFillInIntent(R.id.widget_event_item, fillIn);
             return views;
         }
 

@@ -20,12 +20,17 @@ import { exportICS, isMobile } from "../../../common/utils";
 import { getEditDeviceEventPage } from "../../../utils/routingHelper";
 import { isNative } from "../../../utils/platform";
 import { DeleteDeviceEventDialog } from "./DeleteDeviceEventDialog";
+import {
+  isDeviceEventWritable,
+  useDeviceCalendars,
+} from "../../../stores/deviceCalendars";
 
 /**
  * Device (OS-calendar) variant of `EventActionsBar` — ICS export, edit, and
  * delete apply, but never duplicate/copy-link/open-in-new (no Nostr identity
- * to share). Split out as its own component so neither variant's menu logic
- * has to branch around the other's.
+ * to share). Edit/delete only appear when the OS calendar is writable. Split
+ * out as its own component so neither variant's menu logic has to branch
+ * around the other's.
  */
 export function DeviceEventActionsBar({
   event,
@@ -40,6 +45,11 @@ export function DeviceEventActionsBar({
   const navigate = useNavigate();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const canWrite = useDeviceCalendars((s) =>
+    isDeviceEventWritable(s.calendars, event),
+  );
+  // ICS export is web-only, so a read-only event on native has no actions.
+  const hasMenuItems = !isNative || canWrite;
   const iconSize = isMobile ? "small" : "medium";
   const closeMenu = () => setMenuAnchor(null);
 
@@ -52,13 +62,15 @@ export function DeviceEventActionsBar({
 
   return (
     <Box sx={{ display: "flex" }}>
-      <IconButton
-        size={iconSize}
-        aria-label={intl.formatMessage({ id: "event.moreOptions" })}
-        onClick={(e) => setMenuAnchor(e.currentTarget)}
-      >
-        <MoreVertIcon fontSize={iconSize} />
-      </IconButton>
+      {hasMenuItems && (
+        <IconButton
+          size={iconSize}
+          aria-label={intl.formatMessage({ id: "event.moreOptions" })}
+          onClick={(e) => setMenuAnchor(e.currentTarget)}
+        >
+          <MoreVertIcon fontSize={iconSize} />
+        </IconButton>
+      )}
       <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={closeMenu}>
         {!isNative && (
           <MenuItem
@@ -75,32 +87,36 @@ export function DeviceEventActionsBar({
             </ListItemText>
           </MenuItem>
         )}
-        <MenuItem
-          onClick={() => {
-            closeMenu();
-            editDeviceEvent();
-          }}
-        >
-          <ListItemIcon>
-            <Edit fontSize="small" />
-          </ListItemIcon>
-          <ListItemText>
-            {intl.formatMessage({ id: "event.editEvent" })}
-          </ListItemText>
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            closeMenu();
-            setDeleteDialogOpen(true);
-          }}
-        >
-          <ListItemIcon>
-            <Delete fontSize="small" />
-          </ListItemIcon>
-          <ListItemText>
-            {intl.formatMessage({ id: "event.deleteEvent" })}
-          </ListItemText>
-        </MenuItem>
+        {canWrite && (
+          <MenuItem
+            onClick={() => {
+              closeMenu();
+              editDeviceEvent();
+            }}
+          >
+            <ListItemIcon>
+              <Edit fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>
+              {intl.formatMessage({ id: "event.editEvent" })}
+            </ListItemText>
+          </MenuItem>
+        )}
+        {canWrite && (
+          <MenuItem
+            onClick={() => {
+              closeMenu();
+              setDeleteDialogOpen(true);
+            }}
+          >
+            <ListItemIcon>
+              <Delete fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>
+              {intl.formatMessage({ id: "event.deleteEvent" })}
+            </ListItemText>
+          </MenuItem>
+        )}
       </Menu>
 
       <DeleteDeviceEventDialog

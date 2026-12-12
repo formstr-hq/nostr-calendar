@@ -35,6 +35,19 @@ struct CalendarWidgetProvider: AppIntentTimelineProvider {
 
 struct CalendarWidgetView: View {
     let entry: CalendarWidgetEntry
+    @Environment(\.widgetFamily) private var family
+
+    private static let appURL = URL(string: "https://calendar.formstr.app/")
+
+    /// Small widgets support only a single tap target, so tapping one opens the
+    /// next event's details; larger sizes link each row (see `eventRow`) and
+    /// fall back to opening the app.
+    private var widgetTapURL: URL? {
+        if family == .systemSmall, let url = entry.events.first?.detailsURL {
+            return url
+        }
+        return Self.appURL
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -71,7 +84,7 @@ struct CalendarWidgetView: View {
             Spacer(minLength: 0)
         }
         .containerBackground(.background, for: .widget)
-        .widgetURL(URL(string: "https://calendar.formstr.app/"))
+        .widgetURL(widgetTapURL)
     }
 
     private func eventList(limit: Int) -> some View {
@@ -100,7 +113,16 @@ struct CalendarWidgetView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    @ViewBuilder
     private func eventRow(_ event: WidgetEvent) -> some View {
+        if family != .systemSmall, let url = event.detailsURL {
+            Link(destination: url) { eventRowContent(event) }
+        } else {
+            eventRowContent(event)
+        }
+    }
+
+    private func eventRowContent(_ event: WidgetEvent) -> some View {
         HStack(spacing: 8) {
             Text(eventTime(event))
                 .font(.system(size: 11))

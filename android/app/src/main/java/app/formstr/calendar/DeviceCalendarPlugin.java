@@ -23,6 +23,7 @@ import com.getcapacitor.annotation.PermissionCallback;
 import org.json.JSONException;
 
 import java.util.Locale;
+import java.util.TimeZone;
 
 /**
  * Bridges the device's calendar database to the JS layer. Read and write.
@@ -200,6 +201,12 @@ public class DeviceCalendarPlugin extends Plugin {
                 long begin = cursor.getLong(6);
                 long end = cursor.getLong(7);
                 boolean allDay = cursor.getInt(8) == 1;
+                if (allDay) {
+                    // Provider stores all-day at UTC midnight; JS expects local midnight.
+                    TimeZone zone = TimeZone.getDefault();
+                    begin = AllDayTime.utcMidnightToLocal(begin, zone);
+                    end = AllDayTime.utcMidnightToLocal(end, zone);
+                }
                 String organizer = cursor.getString(9);
                 String rrule = cursor.getString(10);
 
@@ -263,13 +270,20 @@ public class DeviceCalendarPlugin extends Plugin {
             return;
         }
 
+        boolean isAllDay = Boolean.TRUE.equals(allDay);
+        if (isAllDay) {
+            TimeZone zone = TimeZone.getDefault();
+            beginMs = AllDayTime.localToUtcMidnight(beginMs, zone);
+            endMs = AllDayTime.localToUtcMidnight(endMs, zone);
+        }
+
         ContentValues values = new ContentValues();
         values.put(CalendarContract.Events.CALENDAR_ID, calendarId);
         values.put(CalendarContract.Events.TITLE, title);
         values.put(CalendarContract.Events.DESCRIPTION, description);
         values.put(CalendarContract.Events.EVENT_LOCATION, location);
-        values.put(CalendarContract.Events.ALL_DAY, Boolean.TRUE.equals(allDay) ? 1 : 0);
-        values.put(CalendarContract.Events.EVENT_TIMEZONE, java.util.TimeZone.getDefault().getID());
+        values.put(CalendarContract.Events.ALL_DAY, isAllDay ? 1 : 0);
+        values.put(CalendarContract.Events.EVENT_TIMEZONE, eventTimezone(isAllDay));
         values.put(CalendarContract.Events.DTSTART, beginMs);
 
         if (!TextUtils.isEmpty(rrule)) {
@@ -312,6 +326,16 @@ public class DeviceCalendarPlugin extends Plugin {
             return;
         }
 
+        Long calendarId = calendarIdForEvent(eventId);
+        if (calendarId == null) {
+            call.reject("Failed to update event: no matching event");
+            return;
+        }
+        if (!canWriteCalendar(calendarId)) {
+            call.reject("Failed to update event: calendar is read-only");
+            return;
+        }
+
         ContentValues values = new ContentValues();
         if (call.getData().has("title")) {
             values.put(CalendarContract.Events.TITLE, call.getString("title", ""));
@@ -322,12 +346,19 @@ public class DeviceCalendarPlugin extends Plugin {
         if (call.getData().has("location")) {
             values.put(CalendarContract.Events.EVENT_LOCATION, call.getString("location", ""));
         }
+        boolean isAllDay = Boolean.TRUE.equals(call.getBoolean("allDay", false));
         if (call.getData().has("allDay")) {
-            values.put(CalendarContract.Events.ALL_DAY, Boolean.TRUE.equals(call.getBoolean("allDay")) ? 1 : 0);
+            values.put(CalendarContract.Events.ALL_DAY, isAllDay ? 1 : 0);
+            values.put(CalendarContract.Events.EVENT_TIMEZONE, eventTimezone(isAllDay));
         }
 
         Long beginMs = call.getLong("beginMs");
         Long endMs = call.getLong("endMs");
+        if (isAllDay) {
+            TimeZone zone = TimeZone.getDefault();
+            if (beginMs != null) beginMs = AllDayTime.localToUtcMidnight(beginMs, zone);
+            if (endMs != null) endMs = AllDayTime.localToUtcMidnight(endMs, zone);
+        }
         String rrule = call.getString("rrule");
         boolean hasRrule = call.getData().has("rrule") && !TextUtils.isEmpty(rrule);
 
@@ -386,6 +417,16 @@ public class DeviceCalendarPlugin extends Plugin {
         Long eventId = parseEventId(call.getString("id"));
         if (eventId == null) {
             call.reject("A valid event id is required");
+            return;
+        }
+
+        Long calendarId = calendarIdForEvent(eventId);
+        if (calendarId == null) {
+            call.reject("Failed to delete event: no matching event");
+            return;
+        }
+        if (!canWriteCalendar(calendarId)) {
+            call.reject("Failed to delete event: calendar is read-only");
             return;
         }
 
@@ -459,6 +500,25 @@ public class DeviceCalendarPlugin extends Plugin {
         JSObject response = new JSObject();
         response.put("applied", rows > 0);
         call.resolve(response);
+    }
+
+    /** Calendar the event's master row belongs to, or null if the event doesn't exist. */
+    private Long calendarIdForEvent(long eventId) {
+        ContentResolver resolver = getContext().getContentResolver();
+        Uri uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId);
+        String[] projection = new String[]{CalendarContract.Events.CALENDAR_ID};
+        try (Cursor cursor = resolver.query(uri, projection, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst()) return null;
+            return cursor.getLong(0);
+        } catch (Exception e) {
+            Log.e(TAG, "calendarIdForEvent failed", e);
+            return null;
+        }
+    }
+
+    /** All-day events must be stored in UTC (CalendarContract requirement). */
+    private static String eventTimezone(boolean allDay) {
+        return allDay ? "UTC" : TimeZone.getDefault().getID();
     }
 
     private boolean canWriteCalendar(long calendarId) {
