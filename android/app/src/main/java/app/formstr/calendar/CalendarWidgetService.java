@@ -73,8 +73,11 @@ public class CalendarWidgetService extends RemoteViewsService {
                     CalendarWidget.formatEventTime(context, event)
             );
             views.setTextViewText(R.id.widget_event_title, event.title);
+            // Without a route the row still opens the app.
             Intent fillIn = new Intent();
-            fillIn.putExtra(CalendarWidget.EXTRA_OPEN_ROUTE, event.route);
+            if (event.route != null) {
+                fillIn.putExtra(CalendarWidget.EXTRA_OPEN_ROUTE, event.route);
+            }
             views.setOnClickFillInIntent(R.id.widget_event_item, fillIn);
             return views;
         }

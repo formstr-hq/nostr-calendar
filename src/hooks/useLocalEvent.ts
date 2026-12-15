@@ -31,7 +31,6 @@ export function useLocalEvent(
   const nostrEvent = useTimeBasedEvents((s) =>
     !isDevice && eventId ? s.eventById[eventId] : undefined,
   );
-  const nostrCacheLoaded = useTimeBasedEvents((s) => s.isCacheLoaded);
   const findDeviceEvent = useDeviceCalendars((s) => s.findDeviceEvent);
 
   const [deviceState, setDeviceState] = useState<LocalEventState>({
@@ -76,7 +75,5 @@ export function useLocalEvent(
   }
   // Cached events load asynchronously on startup and private events stream
   // in from relays after that, so give a cold start a moment before giving up.
-  return nostrCacheLoaded && graceOver
-    ? { status: "notFound" }
-    : { status: "loading" };
+  return graceOver ? { status: "notFound" } : { status: "loading" };
 }

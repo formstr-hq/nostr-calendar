@@ -270,6 +270,11 @@ public class DeviceCalendarPlugin extends Plugin {
             return;
         }
 
+        if (!canWriteCalendar(calendarId)) {
+            call.reject("Failed to create event: calendar is read-only");
+            return;
+        }
+
         boolean isAllDay = Boolean.TRUE.equals(allDay);
         if (isAllDay) {
             TimeZone zone = TimeZone.getDefault();
@@ -326,12 +331,12 @@ public class DeviceCalendarPlugin extends Plugin {
             return;
         }
 
-        Long calendarId = calendarIdForEvent(eventId);
-        if (calendarId == null) {
+        EventRow row = findEventRow(eventId);
+        if (row == null) {
             call.reject("Failed to update event: no matching event");
             return;
         }
-        if (!canWriteCalendar(calendarId)) {
+        if (!canWriteCalendar(row.calendarId)) {
             call.reject("Failed to update event: calendar is read-only");
             return;
         }
@@ -346,7 +351,11 @@ public class DeviceCalendarPlugin extends Plugin {
         if (call.getData().has("location")) {
             values.put(CalendarContract.Events.EVENT_LOCATION, call.getString("location", ""));
         }
-        boolean isAllDay = Boolean.TRUE.equals(call.getBoolean("allDay", false));
+        // Without an "allDay" key the row keeps its current flag, so begin/end
+        // must be converted the way that row stores them.
+        boolean isAllDay = call.getData().has("allDay")
+                ? Boolean.TRUE.equals(call.getBoolean("allDay"))
+                : row.allDay;
         if (call.getData().has("allDay")) {
             values.put(CalendarContract.Events.ALL_DAY, isAllDay ? 1 : 0);
             values.put(CalendarContract.Events.EVENT_TIMEZONE, eventTimezone(isAllDay));
@@ -420,12 +429,12 @@ public class DeviceCalendarPlugin extends Plugin {
             return;
         }
 
-        Long calendarId = calendarIdForEvent(eventId);
-        if (calendarId == null) {
+        EventRow row = findEventRow(eventId);
+        if (row == null) {
             call.reject("Failed to delete event: no matching event");
             return;
         }
-        if (!canWriteCalendar(calendarId)) {
+        if (!canWriteCalendar(row.calendarId)) {
             call.reject("Failed to delete event: calendar is read-only");
             return;
         }
@@ -502,16 +511,30 @@ public class DeviceCalendarPlugin extends Plugin {
         call.resolve(response);
     }
 
-    /** Calendar the event's master row belongs to, or null if the event doesn't exist. */
-    private Long calendarIdForEvent(long eventId) {
+    /** The parts of an event's master row that the write paths check. */
+    private static final class EventRow {
+        final long calendarId;
+        final boolean allDay;
+
+        EventRow(long calendarId, boolean allDay) {
+            this.calendarId = calendarId;
+            this.allDay = allDay;
+        }
+    }
+
+    /** The event's master row, or null if the event doesn't exist. */
+    private EventRow findEventRow(long eventId) {
         ContentResolver resolver = getContext().getContentResolver();
         Uri uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId);
-        String[] projection = new String[]{CalendarContract.Events.CALENDAR_ID};
+        String[] projection = new String[]{
+                CalendarContract.Events.CALENDAR_ID,
+                CalendarContract.Events.ALL_DAY,
+        };
         try (Cursor cursor = resolver.query(uri, projection, null, null, null)) {
             if (cursor == null || !cursor.moveToFirst()) return null;
-            return cursor.getLong(0);
+            return new EventRow(cursor.getLong(0), cursor.getInt(1) == 1);
         } catch (Exception e) {
-            Log.e(TAG, "calendarIdForEvent failed", e);
+            Log.e(TAG, "findEventRow failed", e);
             return null;
         }
     }

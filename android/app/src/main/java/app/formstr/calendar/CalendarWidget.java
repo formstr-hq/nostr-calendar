@@ -31,6 +31,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TimeZone;
 
 public class CalendarWidget extends AppWidgetProvider {
 
@@ -44,7 +45,8 @@ public class CalendarWidget extends AppWidgetProvider {
         final String title;
         final long displayBegin;
         final boolean allDay;
-        /** In-app route to this event's details page (LocalEventPage). */
+        /** In-app route to this event's details page (LocalEventPage), or null
+         *  when the event has no id to look it up by. */
         final String route;
 
         WidgetEvent(String title, long displayBegin, boolean allDay, String localEventId) {
@@ -60,6 +62,7 @@ public class CalendarWidget extends AppWidgetProvider {
      * start selects the tapped occurrence of a recurring event.
      */
     static String localEventRoute(String localEventId, long occurrenceStart) {
+        if (localEventId == null || localEventId.isEmpty()) return null;
         return "/local-event/" + Uri.encode(localEventId)
                 + "?occurrenceStart=" + occurrenceStart;
     }
@@ -296,6 +299,14 @@ public class CalendarWidget extends AppWidgetProvider {
                 boolean allDay = cursor.getInt(3) == 1;
                 long calendarId = cursor.getLong(4);
                 long eventId = cursor.getLong(5);
+                if (allDay) {
+                    // Provider stores all-day at UTC midnight; use local midnight
+                    // like DeviceCalendarPlugin, so the row lands on the right day
+                    // and its route's occurrenceStart matches the app's event.
+                    TimeZone zone = TimeZone.getDefault();
+                    begin = AllDayTime.utcMidnightToLocal(begin, zone);
+                    end = AllDayTime.utcMidnightToLocal(end, zone);
+                }
                 long effectiveEnd = end > 0 ? end : begin;
                 if (effectiveEnd < now || begin > rangeEnd) continue;
                 if (title == null || title.isEmpty()) {

@@ -222,18 +222,22 @@ final class IOSDeviceCalendarStore {
     }
 
     /// The JS layer treats an all-day event's end as the *exclusive* next local
-    /// midnight (same as Android after AllDayTime conversion). EventKit reports it
-    /// as the last second of the final day, so round up to the next midnight.
+    /// midnight (same as Android after AllDayTime conversion). iOS 16+ EventKit
+    /// reports the last second of the final day, so round that up; older EventKit
+    /// (the app targets iOS 15) already reports the next midnight.
     private static func exclusiveEnd(of event: EKEvent) -> Date? {
         guard let end = event.endDate else { return nil }
         guard event.isAllDay else { return end }
         let calendar = Calendar.current
         let dayStart = calendar.startOfDay(for: end)
+        if dayStart == end { return end }
         return calendar.date(byAdding: .day, value: 1, to: dayStart) ?? end
     }
 
     /// Inverse of `exclusiveEnd(of:)`: hand EventKit an inclusive end for all-day
-    /// events, or it would extend the event by a day.
+    /// events, or it would extend the event by a day. Keep it at 23:59:59 on the
+    /// last day: that's the one end value EventKit reads as "last day included"
+    /// both when creating and when updating an all-day event.
     private static func eventKitEnd(endMs: Double, allDay: Bool) -> Date {
         let end = Date(timeIntervalSince1970: endMs / 1000)
         return allDay ? end.addingTimeInterval(-1) : end
