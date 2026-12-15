@@ -18,6 +18,7 @@ import {
   calendarEventToDeviceFields,
   deviceEventStableId,
   deviceEventToCalendarEvent,
+  findDeviceEventByStableId,
   stripDeviceCalendarPrefix,
 } from "../utils/deviceCalendarAdapter";
 import { NOTIFICATION_SCHEDULE_WINDOW_MS } from "../utils/notifications";
@@ -70,6 +71,15 @@ interface DeviceCalendarsState {
   ) => Promise<ICalendarEvent | null>;
   updateDeviceEvent: (event: ICalendarEvent) => Promise<void>;
   deleteDeviceEvent: (event: ICalendarEvent) => Promise<void>;
+  /**
+   * Looks up one device event by stable id (home-screen widgets) without
+   * touching `events` — the calendar view owns that range. `nearMs` selects
+   * the occurrence of a recurring event; defaults to now.
+   */
+  findDeviceEvent: (
+    stableId: string,
+    nearMs?: number,
+  ) => Promise<ICalendarEvent | null>;
   setColorOverride: (nativeCalendarId: string, color: string) => void;
   clearColorOverride: (nativeCalendarId: string) => void;
   updateCalendarColor: (
@@ -88,6 +98,20 @@ const DEVICE_CALENDAR_ERROR_MESSAGES = {
   deleteFailed: "deviceCalendar.errorDeleteFailed",
   unknown: "deviceCalendar.errorUnknown",
 } as const;
+
+/**
+ * True when the OS allows writing to the event's device calendar. Read-only
+ * calendars (subscribed holidays, birthdays, shared read-only) must not offer
+ * edit/delete — the provider may accept the write locally, but the account's
+ * sync adapter never uploads it.
+ */
+export const isDeviceEventWritable = (
+  calendars: DeviceCalendarInfo[],
+  event: Pick<ICalendarEvent, "calendarId">,
+): boolean => {
+  const nativeId = stripDeviceCalendarPrefix(event.calendarId);
+  return calendars.find((c) => c.id === nativeId)?.canWrite ?? false;
+};
 
 const normalizeDeviceCalendarError = (error: unknown): string => {
   const message = error instanceof Error ? error.message : String(error);
@@ -391,6 +415,33 @@ export const useDeviceCalendars = create<DeviceCalendarsState>((set, get) => {
       const events = get().events.filter((e) => e.id !== event.id);
       set({ events });
       void writeNativeDeviceEventsSnapshot(events);
+    },
+
+    async findDeviceEvent(stableId, nearMs = Date.now()) {
+      if (!DeviceCalendar.isAvailable()) return null;
+      // Cold start from a widget skips the calendar view, which is what
+      // normally initializes this store.
+      if (get().permission === "unknown" || get().calendars.length === 0) {
+        await get().syncPermission();
+      }
+      if (get().permission !== "granted") return null;
+
+      const day = 24 * 60 * 60 * 1000;
+      try {
+        const native = await DeviceCalendar.listEvents({
+          calendarIds: get().calendars.map((c) => c.id),
+          startMs: nearMs - day,
+          endMs: nearMs + 2 * day,
+        });
+        return findDeviceEventByStableId(
+          native.map(deviceEventToCalendarEvent),
+          stableId,
+          nearMs,
+        );
+      } catch (e) {
+        console.warn("findDeviceEvent failed", e);
+        return null;
+      }
     },
 
     setColorOverride(nativeCalendarId, color) {

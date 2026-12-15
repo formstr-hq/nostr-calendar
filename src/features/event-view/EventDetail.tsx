@@ -34,6 +34,10 @@ import { EventFormsSection } from "./components/EventFormsSection";
 import { EventRsvpSection } from "./components/EventRsvpSection";
 import { EventNotifications } from "./components/EventNotifications";
 import { RespondPanel } from "./components/RespondPanel";
+import {
+  isDeviceEventWritable,
+  useDeviceCalendars,
+} from "../../stores/deviceCalendars";
 
 export interface CalendarEventViewProps {
   event: ICalendarEvent;
@@ -107,6 +111,9 @@ export function CalendarEvent({
 
   const calendar = findCalendarForEvent(calendars, event);
   const isEditable = !!user && event.user === user.pubkey;
+  const isReadOnlyDeviceEvent = useDeviceCalendars(
+    (s) => isDeviceEvent && !isDeviceEventWritable(s.calendars, event),
+  );
 
   // An email guest who opened their invite link carries a one-time identity.
   // It takes precedence over any logged-in account for RSVP purposes: the
@@ -245,7 +252,7 @@ export function CalendarEvent({
               onCalendarUpdate={handleCalendarUpdate}
             />
           </>
-        ) : isDeviceEvent ? (
+        ) : isReadOnlyDeviceEvent ? (
           <>
             <Divider />
             <Typography variant="caption" color="text.secondary">

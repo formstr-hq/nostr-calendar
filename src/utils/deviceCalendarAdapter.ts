@@ -120,3 +120,36 @@ export function deviceCalendarColor(
   const c = (info.color || "").trim();
   return /^#[0-9a-f]{6}$/i.test(c) ? c : "#4285f4";
 }
+
+/** True for ids in the `deviceEventStableId` shape (`device:<calendar>:<event>`). */
+export function isDeviceEventStableId(id: string): boolean {
+  return id.startsWith(DEVICE_CALENDAR_ID_PREFIX);
+}
+
+/**
+ * Finds the device event a stable id refers to (as used by the home-screen
+ * widgets). Recurring events share one stable id across all their
+ * occurrences, so `nearMs` picks the occurrence starting closest to it — the
+ * exact tapped occurrence when the caller passes its start time.
+ */
+export function findDeviceEventByStableId(
+  events: ICalendarEvent[],
+  stableId: string,
+  nearMs: number,
+): ICalendarEvent | null {
+  let best: ICalendarEvent | null = null;
+  for (const event of events) {
+    const id = deviceEventStableId(
+      event.id,
+      stripDeviceCalendarPrefix(event.calendarId),
+    );
+    if (id !== stableId) continue;
+    if (
+      !best ||
+      Math.abs(event.begin - nearMs) < Math.abs(best.begin - nearMs)
+    ) {
+      best = event;
+    }
+  }
+  return best;
+}

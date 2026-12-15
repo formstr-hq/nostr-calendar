@@ -123,7 +123,7 @@ final class IOSDeviceCalendarStore {
                 "description": event.notes ?? "",
                 "location": event.location ?? "",
                 "beginMs": Int64((event.startDate?.timeIntervalSince1970 ?? 0) * 1000),
-                "endMs": Int64((event.endDate?.timeIntervalSince1970 ?? 0) * 1000),
+                "endMs": Int64((Self.exclusiveEnd(of: event)?.timeIntervalSince1970 ?? 0) * 1000),
                 "allDay": event.isAllDay,
                 "organizer": event.organizer?.name ?? "",
             ]
@@ -154,7 +154,7 @@ final class IOSDeviceCalendarStore {
         event.location = location
         event.isAllDay = allDay
         event.startDate = Date(timeIntervalSince1970: beginMs / 1000)
-        event.endDate = Date(timeIntervalSince1970: endMs / 1000)
+        event.endDate = Self.eventKitEnd(endMs: endMs, allDay: allDay)
         if let rrule, !rrule.isEmpty, let rule = IOSRecurrenceRuleCodec.toRecurrenceRule(rrule) {
             event.recurrenceRules = [rule]
         }
@@ -181,12 +181,15 @@ final class IOSDeviceCalendarStore {
         else {
             throw DeviceCalendarError.notFound("Failed to update event: no matching event")
         }
+        guard event.calendar.allowsContentModifications else {
+            throw DeviceCalendarError.saveFailed("Failed to update event: calendar is read-only")
+        }
         if let title { event.title = title }
         if let description { event.notes = description }
         if let location { event.location = location }
         if let allDay { event.isAllDay = allDay }
         if let beginMs { event.startDate = Date(timeIntervalSince1970: beginMs / 1000) }
-        if let endMs { event.endDate = Date(timeIntervalSince1970: endMs / 1000) }
+        if let endMs { event.endDate = Self.eventKitEnd(endMs: endMs, allDay: allDay ?? event.isAllDay) }
         if let rrule {
             if rrule.isEmpty {
                 event.recurrenceRules = nil
@@ -208,11 +211,36 @@ final class IOSDeviceCalendarStore {
         else {
             throw DeviceCalendarError.notFound("Failed to delete event: no matching event")
         }
+        guard event.calendar.allowsContentModifications else {
+            throw DeviceCalendarError.saveFailed("Failed to delete event: calendar is read-only")
+        }
         do {
             try eventStore.remove(event, span: .futureEvents, commit: true)
         } catch {
             throw DeviceCalendarError.saveFailed("Failed to delete event: \(error.localizedDescription)")
         }
+    }
+
+    /// The JS layer treats an all-day event's end as the *exclusive* next local
+    /// midnight (same as Android after AllDayTime conversion). iOS 16+ EventKit
+    /// reports the last second of the final day, so round that up; older EventKit
+    /// (the app targets iOS 15) already reports the next midnight.
+    private static func exclusiveEnd(of event: EKEvent) -> Date? {
+        guard let end = event.endDate else { return nil }
+        guard event.isAllDay else { return end }
+        let calendar = Calendar.current
+        let dayStart = calendar.startOfDay(for: end)
+        if dayStart == end { return end }
+        return calendar.date(byAdding: .day, value: 1, to: dayStart) ?? end
+    }
+
+    /// Inverse of `exclusiveEnd(of:)`: hand EventKit an inclusive end for all-day
+    /// events, or it would extend the event by a day. Keep it at 23:59:59 on the
+    /// last day: that's the one end value EventKit reads as "last day included"
+    /// both when creating and when updating an all-day event.
+    private static func eventKitEnd(endMs: Double, allDay: Bool) -> Date {
+        let end = Date(timeIntervalSince1970: endMs / 1000)
+        return allDay ? end.addingTimeInterval(-1) : end
     }
 
     /// `listEvents` returns composite ids of the form "startMs:eventIdentifier". Every
