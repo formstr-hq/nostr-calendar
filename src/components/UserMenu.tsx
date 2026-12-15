@@ -33,7 +33,8 @@ export const UserMenu = () => {
     <>
       <IconButton
         onClick={handleClick}
-        data-testid="user-avatar"
+        // Marks a logged-in session; guests see the same menu without it.
+        data-testid={user ? "user-avatar" : undefined}
         aria-label="User menu"
       >
         <NostrAvatar user={user} />
