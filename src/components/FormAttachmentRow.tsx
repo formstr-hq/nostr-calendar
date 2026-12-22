@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Box, Button, Typography } from "@mui/material";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { useIntl } from "react-intl";
 import { useUser } from "../stores/user";
+import { useAttachedFormTitle } from "../hooks/useAttachedFormTitle";
 import { useFormSubmissionStatus } from "../hooks/useFormSubmissionStatus";
-import { fetchAttachedFormCached } from "../utils/formAttachment";
-import { buildFormstrResponsesUrl } from "../utils/formLink";
+import { FormResponsesDialog } from "../features/form-responses";
 import type { IFormAttachment } from "../utils/types";
 
 type FormAttachmentRowProps = {
@@ -27,8 +26,8 @@ export function FormAttachmentRow({
 }: FormAttachmentRowProps) {
   const intl = useIntl();
   const { user } = useUser();
-  const [title, setTitle] = useState<string | null>(null);
-  const { naddr, viewKey } = attachment;
+  const { title, fallbackLabel } = useAttachedFormTitle(attachment);
+  const [responsesOpen, setResponsesOpen] = useState(false);
   const { status } = useFormSubmissionStatus(
     showSubmissionStatus ? attachment.naddr : undefined,
     checkPubkey ?? user?.pubkey,
@@ -36,42 +35,6 @@ export function FormAttachmentRow({
   const submitted = status.state === "submitted";
   const formResponseLoading = status.state === "loading";
   const hasEditAccess = !!user?.pubkey && eventAuthor === user.pubkey;
-  const canViewResponsesInFormstr = hasEditAccess;
-
-  useEffect(() => {
-    let cancelled = false;
-
-    setTitle(null);
-
-    const resolveTitle = async () => {
-      try {
-        const form = await fetchAttachedFormCached<{ name?: string }>({
-          naddr,
-          viewKey,
-        });
-        const nextTitle = form.name?.trim();
-
-        if (!cancelled) {
-          setTitle(nextTitle || null);
-        }
-      } catch {
-        if (!cancelled) {
-          setTitle(null);
-        }
-      }
-    };
-
-    void resolveTitle();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [naddr, viewKey]);
-
-  const fallbackLabel =
-    attachment.naddr.length > 24
-      ? `${attachment.naddr.slice(0, 12)}…${attachment.naddr.slice(-8)}`
-      : attachment.naddr;
 
   return (
     <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
@@ -108,14 +71,11 @@ export function FormAttachmentRow({
           Submitted
         </Typography>
       )}
-      {canViewResponsesInFormstr && (
+      {hasEditAccess && (
         <Button
           variant="text"
           size="small"
-          href={buildFormstrResponsesUrl(attachment)}
-          target="_blank"
-          rel="noopener noreferrer"
-          endIcon={<OpenInNewIcon fontSize="inherit" />}
+          onClick={() => setResponsesOpen(true)}
         >
           {intl.formatMessage({ id: "formResponses.viewButton" })}
         </Button>
@@ -134,6 +94,14 @@ export function FormAttachmentRow({
       >
         {title ?? fallbackLabel}
       </Typography>
+      {responsesOpen && (
+        <FormResponsesDialog
+          attachment={attachment}
+          guests={checkPubkey ? [checkPubkey] : []}
+          focusPubkey={checkPubkey}
+          onClose={() => setResponsesOpen(false)}
+        />
+      )}
     </Box>
   );
 }

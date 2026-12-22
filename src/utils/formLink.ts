@@ -133,18 +133,12 @@ export function buildFormstrUrl(form: IFormAttachment): string {
 }
 
 /**
- * Builds the Formstr-hosted responses URL for a form attachment.
- *
- * Formstr's current responses route accepts the form `naddr` directly at
- * `/s/:naddr`. If we have a view key, pass it through using Formstr's
- * supported `viewKey` query parameter so encrypted form metadata can still
- * be opened by the Formstr app.
+ * Builds the Formstr responses URL for one of the user's own forms, in
+ * Formstr's own `/s/:naddr#nkeys` format. `nkeys` carries the form's signing
+ * key: only open this link, never store or share it.
  */
-export function buildFormstrResponsesUrl(_form: IFormAttachment): string {
-  // currently ignoring dynamic urls as keys are not available. feature will be added later on
-  const base = `https://formstr.app/dashboard`;
-  return base;
-  // return `${base}?viewKey=${encodeURIComponent(form.viewKey)}`;
+export function buildFormstrResponsesUrl(naddr: string, nkeys: string): string {
+  return `https://formstr.app/s/${naddr}#${nkeys}`;
 }
 
 /**
