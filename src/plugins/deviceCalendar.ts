@@ -41,9 +41,14 @@ export interface DeviceCalendarEvent {
   title: string;
   description: string;
   location: string;
-  /** Begin time, milliseconds since epoch (UTC). */
+  /**
+   * Begin time, milliseconds since epoch. For all-day events this is the
+   * device-local midnight of the first day (both native plugins normalize to
+   * this; Android's provider itself stores UTC midnight).
+   */
   beginMs: number;
-  /** End time, milliseconds since epoch (UTC). */
+  /** End time, milliseconds since epoch. For all-day events: the exclusive
+   * device-local midnight after the last day. */
   endMs: number;
   allDay: boolean;
   organizer: string;

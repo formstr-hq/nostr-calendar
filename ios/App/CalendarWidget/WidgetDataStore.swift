@@ -5,6 +5,26 @@ struct WidgetEvent: Identifiable {
     let title: String
     let begin: Date
     let allDay: Bool
+    /// The app's local id for this event: a Nostr d-tag, or a device event's
+    /// `device:<calendar>:<event>` stable id (as written to cal:device_events).
+    var localEventId: String = ""
+
+    private static let appBaseURL = "https://calendar.formstr.app"
+    /// Unreserved characters only, so ids containing ":" survive as one path segment.
+    private static let pathSegmentAllowed = CharacterSet.alphanumerics
+        .union(CharacterSet(charactersIn: "-._~"))
+
+    /// Opens this event's details page in the app (ROUTES.LocalEventPage in
+    /// src/utils/routingHelper.ts); the occurrence start selects the tapped
+    /// occurrence of a recurring event.
+    var detailsURL: URL? {
+        guard !localEventId.isEmpty,
+              let encoded = localEventId.addingPercentEncoding(
+                  withAllowedCharacters: Self.pathSegmentAllowed)
+        else { return nil }
+        let occurrenceStart = Int64(begin.timeIntervalSince1970 * 1000)
+        return URL(string: "\(Self.appBaseURL)/local-event/\(encoded)?occurrenceStart=\(occurrenceStart)")
+    }
 }
 
 enum WidgetDataStore {
@@ -106,7 +126,8 @@ enum WidgetDataStore {
             id: "\(identifier):\(displayBegin.timeIntervalSince1970)",
             title: nonempty(event["title"] as? String) ?? "Untitled",
             begin: displayBegin,
-            allDay: event["allDay"] as? Bool ?? false
+            allDay: event["allDay"] as? Bool ?? false,
+            localEventId: event["id"] as? String ?? ""
         )
     }
 
