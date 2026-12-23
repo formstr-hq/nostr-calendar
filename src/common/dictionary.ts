@@ -360,6 +360,8 @@ const dictionary: NestedObject = {
       deviceReadOnlyNote: "Name and account are read-only for device calendars",
       deviceColorFallbackNote:
         "Some Google-synced calendars don't accept color changes from apps. If that happens here, Formstr will still show this color everywhere in the app — it just won't write back to your device.",
+      eventsCount: "{count} {count, plural, one {event} other {events}}",
+      viewEvents: "View events",
     },
     sidebar: {
       calendars: "Calendars",
@@ -533,6 +535,13 @@ const dictionary: NestedObject = {
     },
     relay: {
       manageRelays: "Manage Relays",
+      addNewRelay: "Add New Relay",
+      testAllConnections: "Test All Connections",
+      testingConnections: "Testing...",
+      testConnection: "Test connection",
+      editRelay: "Edit relay",
+      saveEdit: "Save changes",
+      cancelEdit: "Cancel",
       relayUrlError: "Relay URL must start with wss:// or ws://",
       relayAlreadyInList: "Relay already in list",
       atLeastOneRelay: "You must have at least one relay",
@@ -542,6 +551,12 @@ const dictionary: NestedObject = {
       noRelaysConfigured:
         "No relays configured. Add a relay or reset to defaults.",
       resetToDefaults: "Reset to Defaults",
+      statusConnected: "Connected ({latency}ms)",
+      statusSlow: "Slow connection ({latency}ms)",
+      statusError: "Connection failed: {error}",
+      statusErrorUnknown: "Unknown error",
+      statusTesting: "Testing connection...",
+      statusUntested: "Untested connection",
     },
     participant: {
       clickToCopy: "Click to copy",
@@ -671,6 +686,38 @@ const dictionary: NestedObject = {
       daysCount: "{count} day(s)",
       detailsConfigured: "Details added",
       detailsEmpty: "Add details",
+    },
+    bulkImport: {
+      title: "Import Events",
+      importing: "Importing events…",
+      selectAll: "Select all",
+      deselectAll: "Deselect all",
+      importSelected:
+        "Import {count} {count, plural, one {event} other {events}}",
+      importSuccess:
+        "{count} {count, plural, one {event} other {events}} imported successfully",
+      cancelImport: "Cancel import",
+      cancelling: "Cancelling…",
+      importCancelled:
+        "Import cancelled. Events already imported have been kept.",
+      finish: "Finish",
+      close: "Close",
+      importError: "Failed to import some events",
+      invalidICS:
+        "Could not read this .ics file. Check that it is a valid calendar file.",
+      invalidZip:
+        "Could not open this ZIP archive. Check that it is a valid .zip file.",
+      zipContainsNoICSFiles:
+        "This ZIP archive does not contain any .ics files.",
+      icsNoEventsFound: "No calendar events were found in this .ics file.",
+      zipNoEventsFound:
+        "No calendar events were found in the .ics files in this ZIP archive.",
+      eventsFound: "{count} {count, plural, one {event} other {events}} found",
+      newCalendarNotice: "A new calendar will be created for these events",
+      destinationCalendars: "Destination calendars",
+    },
+    ics: {
+      importTooltip: "Import .ics or .zip file",
     },
   },
   "de-DE": {
@@ -936,6 +983,8 @@ const dictionary: NestedObject = {
         "Name und Konto sind bei Gerätekalendern schreibgeschützt",
       deviceColorFallbackNote:
         "Manche mit Google synchronisierte Kalender akzeptieren keine Farbänderungen von Apps. Falls das hier passiert, zeigt Formstr diese Farbe trotzdem überall in der App an — sie wird nur nicht auf Ihr Gerät zurückgeschrieben.",
+      eventsCount: "{count} {count, plural, one {Termin} other {Termine}}",
+      viewEvents: "Termine anzeigen",
     },
     sidebar: {
       calendars: "Kalender",
@@ -1088,6 +1137,13 @@ const dictionary: NestedObject = {
     },
     relay: {
       manageRelays: "Relays verwalten",
+      addNewRelay: "Neues Relay hinzufügen",
+      testAllConnections: "Alle Verbindungen testen",
+      testingConnections: "Wird getestet...",
+      testConnection: "Verbindung testen",
+      editRelay: "Relay bearbeiten",
+      saveEdit: "Änderungen speichern",
+      cancelEdit: "Abbrechen",
       relayUrlError: "Relay-URL muss mit wss:// oder ws:// beginnen",
       relayAlreadyInList: "Relay bereits in der Liste",
       atLeastOneRelay: "Sie müssen mindestens ein Relay haben",
@@ -1097,6 +1153,12 @@ const dictionary: NestedObject = {
       noRelaysConfigured:
         "Keine Relays konfiguriert. Fügen Sie ein Relay hinzu oder setzen Sie auf Standardwerte zurück.",
       resetToDefaults: "Auf Standardwerte zurücksetzen",
+      statusConnected: "Verbunden ({latency}ms)",
+      statusSlow: "Langsame Verbindung ({latency}ms)",
+      statusError: "Verbindung fehlgeschlagen: {error}",
+      statusErrorUnknown: "Unbekannter Fehler",
+      statusTesting: "Verbindung wird getestet...",
+      statusUntested: "Nicht getestet",
     },
     participant: {
       clickToCopy: "Klicken zum Kopieren",
@@ -1225,6 +1287,39 @@ const dictionary: NestedObject = {
       daysCount: "{count} Tag(e)",
       detailsConfigured: "Details hinzugefügt",
       detailsEmpty: "Details hinzufügen",
+    },
+    bulkImport: {
+      title: "Termine importieren",
+      importing: "Termine werden importiert…",
+      selectAll: "Alle auswählen",
+      deselectAll: "Alle abwählen",
+      importSelected:
+        "{count} {count, plural, one {Termin} other {Termine}} importieren",
+      importSuccess:
+        "{count} {count, plural, one {Termin} other {Termine}} erfolgreich importiert",
+      cancelImport: "Import abbrechen",
+      cancelling: "Wird abgebrochen…",
+      importCancelled:
+        "Import abgebrochen. Bereits importierte Termine bleiben erhalten.",
+      finish: "Fertig",
+      close: "Schließen",
+      importError: "Einige Termine konnten nicht importiert werden",
+      invalidICS:
+        "Diese .ics-Datei konnte nicht gelesen werden. Prüfen Sie, ob sie eine gültige Kalenderdatei ist.",
+      invalidZip:
+        "Dieses ZIP-Archiv konnte nicht geöffnet werden. Prüfen Sie, ob es eine gültige .zip-Datei ist.",
+      zipContainsNoICSFiles: "Dieses ZIP-Archiv enthält keine .ics-Dateien.",
+      icsNoEventsFound:
+        "In dieser .ics-Datei wurden keine Kalendertermine gefunden.",
+      zipNoEventsFound:
+        "In den .ics-Dateien dieses ZIP-Archivs wurden keine Kalendertermine gefunden.",
+      eventsFound:
+        "{count} {count, plural, one {Termin} other {Termine}} gefunden",
+      newCalendarNotice: "Ein neuer Kalender wird für diese Termine erstellt",
+      destinationCalendars: "Zielkalender",
+    },
+    ics: {
+      importTooltip: ".ics- oder .zip-Datei importieren",
     },
   },
 };

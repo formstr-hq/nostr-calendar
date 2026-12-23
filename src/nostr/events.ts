@@ -29,7 +29,7 @@ import {
   naddrEncode,
 } from "nostr-tools/nip19";
 import { EventKinds } from "./kinds";
-import { defaultRelays } from "../common/relayConfig";
+import { defaultRelays, getRelays } from "../common/relayConfig";
 import { PUBLIC_APP_BASE_URL } from "../utils/platform";
 import { useCalendarLists } from "../stores/calendarLists";
 import { buildEventRef } from "../utils/calendarListTypes";
@@ -92,6 +92,7 @@ async function preparePrivateCalendarEvent(
   dTag: string,
   viewSecretKey: Uint8Array,
   previousCreatedAtSecs = 0,
+  userPubKeyParam?: string,
 ) {
   const eventKind = EventKinds.PrivateCalendarEvent;
   const eventData: (string | number)[][] = [
@@ -141,7 +142,7 @@ async function preparePrivateCalendarEvent(
     }
   });
 
-  const userPublicKey = await getUserPublicKey();
+  const userPublicKey = userPubKeyParam || (await getUserPublicKey());
   eventData.push(["p", userPublicKey]);
   event.participants.forEach((participant) => {
     eventData.push(["p", participant]);
@@ -174,6 +175,9 @@ interface PrivateEventOptions {
   existingDTag?: string;
   existingViewKey?: string;
   invitationGiftWrapTags?: string[][];
+  /** Bulk imports reuse the signer pubkey and limit the wait per publish. */
+  userPublicKey?: string;
+  timeoutMs?: number;
 }
 
 /** Publish the event and sign its invitations. The caller sends the returned
@@ -186,6 +190,8 @@ export async function publishPrivateEventAndPrepareInvites(
     existingDTag,
     existingViewKey,
     invitationGiftWrapTags = [],
+    userPublicKey: userPublicKeyParam,
+    timeoutMs,
     discovery = createInvitationDiscovery(),
   }: PrivateEventOptions,
 ) {
@@ -197,7 +203,13 @@ export async function publishPrivateEventAndPrepareInvites(
     getPersistedCalendarEventId(event.id) ||
     makeDTag(`${JSON.stringify(event)}-${Date.now()}`);
   const { signedEvent, eventKind, userPublicKey } =
-    await preparePrivateCalendarEvent(event, dTag, viewSecretKey);
+    await preparePrivateCalendarEvent(
+      event,
+      dTag,
+      viewSecretKey,
+      0,
+      userPublicKeyParam,
+    );
 
   const targetPubKeys = Array.from(new Set(event.participants));
   const viewKey = nip19.nsecEncode(viewSecretKey);
@@ -211,12 +223,15 @@ export async function publishPrivateEventAndPrepareInvites(
       onAcceptedRelays?.(url);
     },
     onRelayComplete,
+    timeoutMs,
   });
 
   // Signing requires the event hint and sender name, but not the recipients'
   // relay lists. Finish discovery before handing any wraps to the publisher.
   async function prepareInvitations() {
     const [userProfile] = await Promise.all([lookups?.profile, published]);
+    // A queued or timed-out publish still needs a consistent fetch hint.
+    publishedRelayHint ||= getRelays()[0] || defaultRelays[0] || "";
     if (!lookups) return [];
     const senderName = getSenderDisplayName(userProfile ?? null, userPublicKey);
     const invitationMessage = buildInvitationMessage(
@@ -285,7 +300,7 @@ export async function publishPrivateEventAndPrepareInvites(
   };
 }
 
-/** Booking approval still sends invitations before returning the event ref. */
+/** Bookings and bulk imports publish any invitations before returning the event ref. */
 export async function publishPrivateCalendarEvent(
   event: ICalendarEvent,
   options: PrivateEventOptions & {
@@ -297,6 +312,7 @@ export async function publishPrivateCalendarEvent(
     result.giftWraps.map((wrap) =>
       publishSignedEvent(wrap, {
         onRelayComplete: options.onInviteRelayComplete,
+        timeoutMs: options.timeoutMs,
       }),
     ),
   );
@@ -356,7 +372,8 @@ export async function editPrivateCalendarEvent(
         pubkey: signedEvent.pubkey,
         dTag,
         viewKey: nip19.nsecEncode(viewSecretKey),
-        relayHint: publishedRelayHint,
+        relayHint:
+          publishedRelayHint || getRelays()[0] || defaultRelays[0] || "",
       }),
     );
     const giftWraps = await Promise.all(
@@ -372,7 +389,7 @@ export async function editPrivateCalendarEvent(
               [
                 "a",
                 `${eventKind}:${userPublicKey}:${dTag}`,
-                publishedRelayHint,
+                publishedRelayHint || getRelays()[0] || defaultRelays[0] || "",
               ],
               ["viewKey", nip19.nsecEncode(viewSecretKey)],
               ["signing_nsec", signingNsec],
