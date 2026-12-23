@@ -243,6 +243,7 @@ const dictionary: NestedObject = {
       noResponses: "No responses yet.",
       locked:
         "Only the form's creator can read these answers. You can still see who responded.",
+      viewAnswers: "View answers",
       allResponses: "All responses",
       position: "{index} of {total}",
       previous: "Previous response",
@@ -887,6 +888,7 @@ const dictionary: NestedObject = {
       noResponses: "Noch keine Antworten.",
       locked:
         "Nur wer das Formular erstellt hat, kann diese Antworten lesen. Sie sehen trotzdem, wer geantwortet hat.",
+      viewAnswers: "Antworten anzeigen",
       allResponses: "Alle Antworten",
       position: "{index} von {total}",
       previous: "Vorherige Antwort",

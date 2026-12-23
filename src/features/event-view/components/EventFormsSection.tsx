@@ -7,7 +7,7 @@ import { useUser } from "../../../stores/user";
 import { FormAttachmentRow } from "../../../components/FormAttachmentRow";
 import { FormFillerDialog } from "../../../components/FormFillerDialog";
 import { FormResponsesCard, FormResponsesDialog } from "../../form-responses";
-import { guestEmailByPubkey } from "../lib/guestRsvp";
+import { eventGuests, guestEmailByPubkey } from "../lib/guestRsvp";
 
 export function EventFormsSection({
   event,
@@ -21,17 +21,14 @@ export function EventFormsSection({
   const intl = useIntl();
   const { user } = useUser();
   const [activeForm, setActiveForm] = useState<IFormAttachment | null>(null);
+  // Bumped when the responses dialog closes, so the cards pick up anything
+  // new it loaded.
+  const [refreshKey, setRefreshKey] = useState(0);
 
   if (forms.length === 0) return null;
 
   const isHost = !!user && user.pubkey === event.user;
-  // Same people as the participants list: invitees plus email guests.
-  const guests = [
-    ...new Set([
-      ...event.participants,
-      ...Object.values(event.guestPubkeys ?? {}),
-    ]),
-  ].filter((pubkey) => pubkey !== event.user);
+  const guests = eventGuests(event);
 
   return (
     <>
@@ -45,6 +42,7 @@ export function EventFormsSection({
               key={attachment.naddr}
               attachment={attachment}
               guests={guests}
+              refreshKey={refreshKey}
               onOpen={() => setActiveForm(attachment)}
             />
           ) : (
@@ -64,7 +62,10 @@ export function EventFormsSection({
             guests={guests}
             guestEmails={guestEmailByPubkey(event)}
             rsvps={rsvps}
-            onClose={() => setActiveForm(null)}
+            onClose={() => {
+              setActiveForm(null);
+              setRefreshKey((key) => key + 1);
+            }}
           />
         ) : (
           <FormFillerDialog

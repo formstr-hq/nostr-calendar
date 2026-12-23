@@ -28,6 +28,7 @@ import { isBusyListRangeSupportedForEvent } from "../../../utils/busyList";
 import { CalendarListSelect } from "../../../components/CalendarListSelect";
 import { FormAttachmentRow } from "../../../components/FormAttachmentRow";
 import { FormFillerDialog } from "../../../components/FormFillerDialog";
+import { eventGuests, guestEmailByPubkey } from "../lib/guestRsvp";
 
 export function RespondPanel({ event }: { event: ICalendarEvent }) {
   const intl = useIntl();
@@ -263,6 +264,8 @@ export function RespondPanel({ event }: { event: ICalendarEvent }) {
                   key={`${form.naddr}-${index}`}
                   attachment={form}
                   eventAuthor={event.user}
+                  guests={eventGuests(event)}
+                  guestEmails={guestEmailByPubkey(event)}
                 />
               ))}
             </Stack>

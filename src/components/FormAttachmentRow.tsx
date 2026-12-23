@@ -15,6 +15,9 @@ type FormAttachmentRowProps = {
   showSubmissionStatus?: boolean;
   /** Check a participant's response instead of the active user's response. */
   checkPubkey?: string;
+  /** For the host: the event's guests, shown in the responses view. */
+  guests?: string[];
+  guestEmails?: Record<string, string>;
 };
 
 export function FormAttachmentRow({
@@ -23,6 +26,8 @@ export function FormAttachmentRow({
   onFill,
   showSubmissionStatus = !!onFill,
   checkPubkey,
+  guests = [],
+  guestEmails,
 }: FormAttachmentRowProps) {
   const intl = useIntl();
   const { user } = useUser();
@@ -97,7 +102,8 @@ export function FormAttachmentRow({
       {responsesOpen && (
         <FormResponsesDialog
           attachment={attachment}
-          guests={checkPubkey ? [checkPubkey] : []}
+          guests={checkPubkey ? [checkPubkey] : guests}
+          guestEmails={guestEmails}
           focusPubkey={checkPubkey}
           onClose={() => setResponsesOpen(false)}
         />

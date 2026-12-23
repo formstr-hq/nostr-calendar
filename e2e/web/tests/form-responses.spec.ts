@@ -137,15 +137,17 @@ test("the host sees who filled each attached form and reads the answers", async 
   });
 
   const modal = await openEventModal(page, title);
-  const offsiteCard = modal.getByRole("button", { name: /Offsite details/ });
-  const venueCard = modal.getByRole("button", { name: /Venue survey/ });
+  const card = (name: string) =>
+    modal.getByTestId("form-responses-card").filter({ hasText: name });
+  const offsiteCard = card("Offsite details");
+  const venueCard = card("Venue survey");
   await expect(offsiteCard).toContainText("1 of 2 guests responded", {
     timeout: 20_000,
   });
   await expect(venueCard).toContainText("1 of 2 guests responded");
 
   // Owned form: guests who responded, who hasn't, and an outside responder.
-  await offsiteCard.click();
+  await offsiteCard.getByRole("button", { name: "View responses" }).click();
   const responses = page.getByRole("dialog").last();
   await expect(responses.getByText("Responded · 1")).toBeVisible({
     timeout: 20_000,
@@ -160,7 +162,11 @@ test("the host sees who filled each attached form and reads the answers", async 
     new RegExp(`^https://formstr\\.app/s/${offsite.naddr}#nkeys1`),
   );
 
-  await responses.getByRole("button", { name: /Bob/ }).click();
+  await responses
+    .getByRole("listitem")
+    .filter({ hasText: "Bob" })
+    .getByRole("button", { name: "View answers" })
+    .click();
   await expect(responses.getByText("Dietary requirements")).toBeVisible();
   await expect(responses.getByText("Vegan")).toBeVisible();
   await expect(responses.getByText("Mumbai")).toBeVisible();
@@ -177,16 +183,53 @@ test("the host sees who filled each attached form and reads the answers", async 
   await expect(responses.getByText("Responded · 1")).toBeHidden();
 
   // Form Alice doesn't own: who responded is shown, the answers aren't.
-  await venueCard.click();
+  // Opened from the keyboard.
+  await venueCard.getByRole("button", { name: "View responses" }).focus();
+  await page.keyboard.press("Enter");
   const locked = page.getByRole("dialog").last();
   await expect(
     locked.getByText("Only the form's creator can read these answers."),
   ).toBeVisible({ timeout: 20_000 });
   await expect(locked.getByText("Responded · 1")).toBeVisible();
-  await expect(locked.getByRole("button", { name: /Bob/ })).toHaveCount(0);
+  await expect(
+    locked.getByRole("button", { name: "View answers" }),
+  ).toHaveCount(0);
   await expect(
     locked.getByRole("link", { name: "Charts & export in Formstr" }),
   ).toHaveCount(0);
+
+  // A response that arrives while the page is open shows up on the card
+  // once the dialog closes.
+  await respond(venue, dana, ["None", "Delhi"]);
+  await locked.getByRole("button", { name: "close" }).click();
+  await expect(venueCard).toContainText("2 of 2 guests responded", {
+    timeout: 20_000,
+  });
+
+  // Out of all her calendars, the event page shows the respond panel; its
+  // "View responses" still knows the guest list.
+  await modal.getByRole("button", { name: "More options" }).click();
+  const eventUrl = await page
+    .getByRole("menuitem", { name: "Open event in new tab" })
+    .getAttribute("href");
+  await page.getByRole("menuitem", { name: "Delete Event" }).click();
+  const deleteDialog = page
+    .getByRole("dialog")
+    .filter({ hasText: "Delete Event" });
+  await deleteDialog.getByTestId("delete-option-remove").click();
+  await deleteDialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(deleteDialog).not.toBeVisible({ timeout: 20_000 });
+
+  await navigate(page, eventUrl!);
+  await page
+    .getByRole("button", { name: "View responses" })
+    .first()
+    .click({ timeout: 20_000 });
+  const fromPanel = page.getByRole("dialog").last();
+  await expect(fromPanel.getByText("Waiting · 1")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(fromPanel.getByText("Not on the guest list · 1")).toBeVisible();
 });
 
 test("the host reads a booker's intake answers from the booking inbox", async ({

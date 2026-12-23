@@ -15,9 +15,13 @@ export type FormResponsesState =
  * Loads the latest response per person for an attached form. With
  * `withKeys`, it first looks up the form's key in the user's own Formstr
  * forms so encrypted answers can be read; that may prompt the signer, so
- * only ask for it on a user action.
+ * only ask for it on a user action. Changing `refreshKey` reloads.
  */
-export function useFormResponses(naddr: string, withKeys: boolean) {
+export function useFormResponses(
+  naddr: string,
+  withKeys: boolean,
+  refreshKey = 0,
+) {
   const pubkey = useUser((state) => state.user?.pubkey);
   const [state, setState] = useState<FormResponsesState>({
     status: "loading",
@@ -44,7 +48,7 @@ export function useFormResponses(naddr: string, withKeys: boolean) {
     return () => {
       cancelled = true;
     };
-  }, [naddr, withKeys, pubkey, attempt]);
+  }, [naddr, withKeys, pubkey, attempt, refreshKey]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { state, retry };

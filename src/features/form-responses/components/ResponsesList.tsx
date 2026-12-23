@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import {
   Alert,
   Box,
+  IconButton,
   LinearProgress,
   List,
   ListItem,
-  ListItemButton,
   ListItemText,
   Stack,
   Typography,
@@ -48,29 +48,28 @@ export function ResponsesList({
           {intl.formatMessage({ id: labelId }, { count: rows.length })}
         </SectionLabel>
         <List disablePadding>
-          {rows.map(({ pubkey, secondary, onOpen }) => {
-            const text = (
+          {/* The profile has its own copy button, so the row itself isn't
+              clickable: one explicit control opens the answers. */}
+          {rows.map(({ pubkey, secondary, onOpen }) => (
+            <ListItem key={pubkey} disableGutters>
               <ListItemText
                 primary={renderPerson(pubkey)}
                 secondary={secondary}
                 slotProps={{ primary: { component: "div" } }}
               />
-            );
-            return onOpen ? (
-              <ListItemButton
-                key={pubkey}
-                onClick={onOpen}
-                sx={{ px: 1, mx: -1 }}
-              >
-                {text}
-                <ChevronRightIcon color="action" />
-              </ListItemButton>
-            ) : (
-              <ListItem key={pubkey} sx={{ px: 1, mx: -1 }}>
-                {text}
-              </ListItem>
-            );
-          })}
+              {onOpen && (
+                <IconButton
+                  edge="end"
+                  aria-label={intl.formatMessage({
+                    id: "formResponses.viewAnswers",
+                  })}
+                  onClick={onOpen}
+                >
+                  <ChevronRightIcon />
+                </IconButton>
+              )}
+            </ListItem>
+          ))}
         </List>
       </Box>
     );

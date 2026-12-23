@@ -1,4 +1,4 @@
-import { Box, Button, ButtonBase, Stack, Typography } from "@mui/material";
+import { Box, Button, IconButton, Stack, Typography } from "@mui/material";
 import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { useIntl } from "react-intl";
@@ -8,22 +8,26 @@ import { useFormResponses } from "../../hooks/useFormResponses";
 import type { IFormAttachment } from "../../utils/types";
 
 /**
- * The host's summary of one attached form: how many guests responded. The
- * whole card opens the responses; on phones the button becomes a chevron.
+ * The host's summary of one attached form: how many guests responded. On
+ * phones the "View responses" button becomes a chevron.
  */
 export function FormResponsesCard({
   attachment,
   guests,
+  refreshKey,
   onOpen,
 }: {
   attachment: IFormAttachment;
   guests: string[];
+  /** Changing it reloads the counts. */
+  refreshKey: number;
   onOpen: () => void;
 }) {
   const intl = useIntl();
   const { title, fallbackLabel } = useAttachedFormTitle(attachment);
   // Counts only need public data, so no signer prompt until the host opens it.
-  const { state } = useFormResponses(attachment.naddr, false);
+  const { state } = useFormResponses(attachment.naddr, false, refreshKey);
+  const viewLabel = intl.formatMessage({ id: "formResponses.viewButton" });
 
   let summary: string;
   let responded: string[] = [];
@@ -48,19 +52,16 @@ export function FormResponsesCard({
   }
 
   return (
-    <ButtonBase
-      component="div"
-      onClick={onOpen}
+    <Box
+      data-testid="form-responses-card"
       sx={{
         display: "flex",
-        justifyContent: "flex-start",
+        alignItems: "center",
         gap: 1.5,
         p: 1.5,
         border: 1,
         borderColor: "divider",
         borderRadius: 1,
-        textAlign: "left",
-        "&:hover": { bgcolor: "action.hover" },
       }}
     >
       <Box
@@ -94,16 +95,19 @@ export function FormResponsesCard({
         </Stack>
       </Box>
       <Button
-        component="span"
         variant="outlined"
+        onClick={onOpen}
         sx={{ flexShrink: 0, display: { xs: "none", sm: "inline-flex" } }}
       >
-        {intl.formatMessage({ id: "formResponses.viewButton" })}
+        {viewLabel}
       </Button>
-      <ChevronRightIcon
-        color="action"
-        sx={{ display: { xs: "block", sm: "none" } }}
-      />
-    </ButtonBase>
+      <IconButton
+        aria-label={viewLabel}
+        onClick={onOpen}
+        sx={{ display: { xs: "inline-flex", sm: "none" } }}
+      >
+        <ChevronRightIcon />
+      </IconButton>
+    </Box>
   );
 }
