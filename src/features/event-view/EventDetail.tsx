@@ -220,7 +220,11 @@ export function CalendarEvent({
 
         {standaloneForms.length > 0 && (
           <>
-            <EventFormsSection event={event} forms={standaloneForms} />
+            <EventFormsSection
+              event={event}
+              forms={standaloneForms}
+              rsvps={rsvpByPubkey}
+            />
             <Divider />
           </>
         )}
