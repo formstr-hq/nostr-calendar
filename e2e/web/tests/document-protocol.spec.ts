@@ -229,3 +229,110 @@ test("shared lookups are batched and personal results arrive before a slow share
   expect(result.documents).toHaveLength(3);
   expect(reads).toBe(4); // initial owner snapshot + shared rosters/content/deletions
 });
+
+test("attached shared pages use their existing key without owner decryption or exposing credentials", async () => {
+  const rows = [
+    event(33457, "attached", encrypt("# Attached page", vk)),
+    event(
+      34579,
+      `33457:${owner}:attached`,
+      encrypt(
+        JSON.stringify({
+          v: 2,
+          mode: "restricted",
+          tags: [],
+          members: [],
+        }),
+        vk,
+      ),
+      sk,
+      101,
+      [["owner_view_key", encrypt(hex)]],
+    ),
+  ];
+  const base = reader(rows);
+  let decryptions = 0;
+  const result = await discoverDocuments(
+    {
+      ...base,
+      decryptOwn: async () => {
+        decryptions++;
+        throw new Error("Shared roster must use the attached key");
+      },
+    },
+    undefined,
+    [{ naddr: naddr("attached"), viewKey: hex }],
+  );
+  expect(decryptions).toBe(0);
+  expect(result.incomplete).toBe(false);
+  expect(result.documents).toEqual([
+    { naddr: naddr("attached"), title: "Attached page", source: "personal" },
+  ]);
+  expect(JSON.stringify(result)).not.toContain(hex);
+});
+
+test("owner discovery uses the newest roster key in either relay order", async () => {
+  const root = `33457:${owner}:doc`;
+  const roster = JSON.stringify({ v: 2, mode: "open", members: [] });
+  const old = event(34579, root, encrypt(roster, vk), sk, 100, [
+    ["owner_view_key", encrypt(hex)],
+  ]);
+  const page = event(33457, "doc", encrypt("# First", vk), sk, 100, [
+    ["a", getPublicKey(vk)],
+  ]);
+  const nextKey = new Uint8Array(32).fill(4);
+  const nextHex = Buffer.from(nextKey).toString("hex");
+  const wrapped = encrypt(nextHex);
+  const updated = event(34579, root, encrypt(roster, nextKey), sk, 102, [
+    ["owner_view_key", wrapped],
+  ]);
+  const edited = event(
+    33457,
+    "doc",
+    encrypt("# Updated", nextKey),
+    other,
+    103,
+    [["a", getPublicKey(nextKey)]],
+  );
+  const rows = [old, page, updated, edited];
+  for (const snapshot of [rows, [...rows].reverse()]) {
+    const base = reader(snapshot);
+    const calls: string[] = [];
+    const result = await discoverDocuments({
+      ...base,
+      decryptOwn: async (ciphertext) => {
+        calls.push(ciphertext);
+        return base.decryptOwn(ciphertext);
+      },
+    });
+    expect(calls).toEqual([wrapped]);
+    expect(result).toEqual({
+      documents: [{ naddr: naddr(), title: "Updated", source: "personal" }],
+      incomplete: false,
+    });
+  }
+});
+
+test("a roster tag must unwrap for the owner and match the encrypted roster", async () => {
+  const root = `33457:${owner}:doc`;
+  const page = event(33457, "doc", encrypt("# Private", vk), sk, 100, [
+    ["a", getPublicKey(vk)],
+  ]);
+  for (const wrapped of [
+    hex,
+    encrypt(hex, other),
+    encrypt("malformed"),
+    encrypt(Buffer.from(other).toString("hex")),
+  ]) {
+    const roster = event(
+      34579,
+      root,
+      encrypt(JSON.stringify({ v: 2, mode: "open" }), vk),
+      sk,
+      101,
+      [["owner_view_key", wrapped]],
+    );
+    const result = await discoverDocuments(reader([page, roster]));
+    expect(result).toEqual({ documents: [], incomplete: true });
+  }
+});

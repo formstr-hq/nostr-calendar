@@ -106,10 +106,11 @@ export function DocumentAttachments({
         <CreateDocumentDialog
           open={createOpen}
           busy={picker.creating}
+          isPrivate={isPrivate}
           error={picker.error}
           onClose={() => setCreateOpen(false)}
-          onCreate={async (title, body) => {
-            if (await picker.create(title, body)) setCreateOpen(false);
+          onCreate={async (title, body, access) => {
+            if (await picker.create(title, body, access)) setCreateOpen(false);
           }}
         />
       )}

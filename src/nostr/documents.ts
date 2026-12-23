@@ -1,8 +1,16 @@
-import { nip19, type Event } from "nostr-tools";
+import {
+  generateSecretKey,
+  getPublicKey,
+  nip19,
+  nip44,
+  type Event,
+} from "nostr-tools";
+import { bytesToHex } from "nostr-tools/utils";
 import { signerManager } from "../common/signer";
 import { fetchAll } from "./fetch";
 import {
   discoverDocuments,
+  OWNER_VIEW_KEY_TAG,
   type DocumentReader,
   type DocumentSummary,
 } from "./documentDiscovery";
@@ -38,14 +46,18 @@ async function reader(relays: string[]): Promise<DocumentReader> {
 export async function fetchMyDocuments(
   relays: string[],
   onDocument?: (document: DocumentSummary) => void,
+  knownDocuments: IDocumentAttachment[] = [],
 ) {
-  return discoverDocuments(await reader(relays), onDocument);
+  return discoverDocuments(await reader(relays), onDocument, knownDocuments);
 }
-/** Pages personal document: raw Markdown, NIP-44 encrypted to the owner. */
+export type DocumentAccess = "personal" | "view" | "edit";
+
+/** Match Pages read-only links; editable pages use its v2 open roster. */
 export async function createDocument(
   title: string,
   body: string,
   expectedPubkey: string,
+  access: DocumentAccess,
 ) {
   const signer = await signerManager.getSigner();
   const pubkey = await signer.getPublicKey();
@@ -60,26 +72,76 @@ export async function createDocument(
   if (new TextEncoder().encode(markdown).length > 60000)
     throw new Error("DOCUMENT_TOO_LARGE");
   const identifier = crypto.randomUUID();
-  const content = await signer.nip44Encrypt(pubkey, markdown);
+  const key = access === "personal" ? undefined : generateSecretKey();
+  const room = key ? getPublicKey(key) : undefined;
+  const conversationKey = key
+    ? nip44.getConversationKey(key, room!)
+    : undefined;
+  const content = conversationKey
+    ? nip44.encrypt(markdown, conversationKey)
+    : await signer.nip44Encrypt(pubkey, markdown);
+  const created_at = Math.floor(Date.now() / 1000);
   const signed = await buildAndSign(
     {
       kind: 33457,
       pubkey,
-      created_at: Math.floor(Date.now() / 1000),
-      tags: [["d", identifier]],
+      created_at,
+      tags: [
+        ["d", identifier],
+        ...(access === "edit" && room ? [["a", room]] : []),
+      ],
       content,
     },
     signer,
   );
-  const result = await publishSignedEvent(signed);
-  const relays = result.relayResults
+  const records = [signed];
+  if (key && conversationKey) {
+    const root = `33457:${pubkey}:${identifier}`;
+    const viewKey = bytesToHex(key);
+    const tags = [["d", root]];
+    let metadata: string;
+    if (access === "edit") {
+      // Tags are public. Only the owner can unwrap this copy of the key.
+      tags.push([
+        OWNER_VIEW_KEY_TAG,
+        await signer.nip44Encrypt(pubkey, viewKey),
+      ]);
+      const roster = {
+        v: 2,
+        mode: "open",
+        title: safeTitle,
+        tags: [],
+        members: [],
+      };
+      metadata = nip44.encrypt(JSON.stringify(roster), conversationKey);
+    } else {
+      metadata = await signer.nip44Encrypt(
+        pubkey,
+        JSON.stringify({ tags: [], viewKey }),
+      );
+    }
+    records.push(
+      await buildAndSign(
+        { kind: 34579, pubkey, created_at, tags, content: metadata },
+        signer,
+      ),
+    );
+  }
+  // Finish every signer prompt before publishing any of the records.
+  const results = await Promise.all(
+    records.map((record) => publishSignedEvent(record)),
+  );
+  const relays = results[0].relayResults
     .filter((r) => r.status === "accepted")
     .map((r) => r.relay);
   return {
     document: {
       naddr: nip19.naddrEncode({ kind: 33457, pubkey, identifier, relays }),
       title: safeTitle,
+      ...(key ? { viewKey: bytesToHex(key) } : {}),
     } satisfies IDocumentAttachment,
-    queued: relays.length === 0,
+    queued: results.some(
+      (result) => !result.relayResults.some((r) => r.status === "accepted"),
+    ),
   };
 }

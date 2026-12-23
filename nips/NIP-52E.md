@@ -591,6 +591,24 @@ Use kind `32678` for time-based events (`start`/`end` as Unix timestamps) and ki
    d. Fetch recipient's NIP-65 inbox relays → publish gift wrap there
 ```
 
+For new private events, the editor can start public NIP-65 reads when a
+participant is selected. It also reads the sender's public profile. Relays
+can see those public-key queries even if the draft is cancelled. No event
+content, view keys or invitations are sent during this preparation.
+The editor reuses pending and completed reads for up to one minute for the
+same sender, relays and worker generation. The worker uses its latest routing
+data at publish time. Only the final participants receive invitations.
+
+Once Save has obtained the event relay hint and sender profile, invitations
+can be signed while recipient relay discovery finishes. The rumor uses the
+already resolved sender pubkey, which must match the signed seal's author.
+The editor waits for recipient discovery before sending any invitation.
+
+The Calendar editor can publish the list update from step 7 alongside the
+signed invitations from step 10. Both depend on the original event's relay
+hint. The editor waits for both publish results and tracks them separately
+for retries.
+
 ### Receiving and Accepting an Invitation
 
 ```

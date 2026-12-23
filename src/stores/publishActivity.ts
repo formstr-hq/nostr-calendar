@@ -7,8 +7,8 @@
  * older single-batch version this generalizes).
  *
  * Callers describe a flow as an ordered list of `PublishStepDefinition`s and
- * hand it to `runFlow`. Steps marked `blocking` are awaited in order before
- * the next one starts (so later steps can read results an earlier step
+ * hand it to `runFlow`. Blocking steps run in order unless explicitly grouped
+ * for parallel execution (so later steps can read results an earlier step
  * assigned to a shared closure variable); non-blocking steps are kicked off
  * without being awaited by `runFlow` itself, but keep reporting into the same
  * flow's state as they resolve. This is a zustand store (not a hook) so it
@@ -47,9 +47,11 @@ export interface PublishStepDefinition {
   id: string;
   labelId: string;
   relays: string[];
-  /** true = runFlow awaits this before starting the next step; false = fired
+  /** true = runFlow awaits this before starting the next group; false = fired
    *  without blocking the flow, but still updates the tracker as it resolves. */
   blocking: boolean;
+  /** Adjacent blocking steps with the same group run together and retry separately. */
+  parallelGroup?: string;
   run: (callbacks: PublishStepCallbacks) => Promise<void>;
 }
 
@@ -209,12 +211,30 @@ export const usePublishActivityStore = create<PublishActivityState>((set) => {
           [flowId]: { steps: steps.map(seedStep) },
         },
       }));
-      for (const def of steps) {
-        if (def.blocking) {
-          await runStep(flowId, def, true);
-        } else {
+      for (let i = 0; i < steps.length; i++) {
+        const def = steps[i];
+        if (!def.blocking) {
           void runStep(flowId, def, false);
+          continue;
         }
+        if (!def.parallelGroup) {
+          await runStep(flowId, def, true);
+          continue;
+        }
+        const group = [def];
+        while (
+          steps[i + 1]?.blocking &&
+          steps[i + 1].parallelGroup === def.parallelGroup
+        ) {
+          group.push(steps[++i]);
+        }
+        // Even on a signer error, finish collecting the other relay outcomes
+        // before allowing a retry or advancing to dependent steps.
+        const results = await Promise.allSettled(
+          group.map((step) => runStep(flowId, step, true)),
+        );
+        const failed = results.find((result) => result.status === "rejected");
+        if (failed) throw failed.reason;
       }
     },
 

@@ -45,6 +45,7 @@ import {
  */
 async function encryptCalendarList(
   calendarList: ICalendarList,
+  userPubkey: string,
 ): Promise<string> {
   const tags: string[][] = [
     ["title", calendarList.title],
@@ -62,7 +63,6 @@ async function encryptCalendarList(
     tags.push(["a", ...ref]);
   }
 
-  const userPubkey = await getUserPublicKey();
   return signerEncrypt(userPubkey, tags);
 }
 
@@ -146,7 +146,7 @@ export async function publishCalendarList(
   callbacks?: { onRelayComplete?: (url: string, success: boolean) => void },
 ): Promise<Event> {
   const userPubkey = await getUserPublicKey();
-  const encryptedContent = await encryptCalendarList(calendarList);
+  const encryptedContent = await encryptCalendarList(calendarList, userPubkey);
 
   const signedEvent = await buildAndSign({
     pubkey: userPubkey,

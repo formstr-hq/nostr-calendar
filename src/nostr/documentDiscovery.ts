@@ -10,6 +10,8 @@ import {
 } from "../utils/documentLink";
 import type { IDocumentAttachment } from "../utils/types";
 
+export const OWNER_VIEW_KEY_TAG = "owner_view_key";
+
 export interface DocumentSummary extends IDocumentAttachment {
   source: "personal" | "shared";
 }
@@ -176,33 +178,59 @@ export async function resolveDocument(
 export async function discoverDocuments(
   reader: DocumentReader,
   onDocument?: (document: DocumentSummary) => void,
+  knownDocuments: IDocumentAttachment[] = [],
 ): Promise<{ documents: DocumentSummary[]; incomplete: boolean }> {
   const events = await reader.fetch([
     { kinds: [33457, 34579, 5], authors: [reader.pubkey] },
   ]);
   const candidates = new Map<string, { naddr: string; meta?: Metadata }>();
+  const knownRoots = new Set(
+    knownDocuments
+      .filter((doc) => validDocumentKey(doc.viewKey))
+      .map((doc) => documentAddress(doc.naddr)),
+  );
   let incomplete = false;
   for (const e of latestDocuments(events)) {
     if (e.pubkey !== reader.pubkey) continue;
     if (e.kind === 33457 && tag(e, "d")) {
       const root = address(e);
-      const prev = candidates.get(root);
-      candidates.set(root, { ...prev, naddr: fromAddress(root)! });
+      if (!candidates.has(root))
+        candidates.set(root, { naddr: fromAddress(root)! });
     } else if (e.kind === 34579) {
       const root = tag(e, "d");
       const naddr = fromAddress(root);
       if (!naddr) continue;
+      const owned = documentPointer(naddr).pubkey === reader.pubkey;
+      if (owned && knownRoots.has(root)) continue;
+      const wrapped = tag(e, OWNER_VIEW_KEY_TAG);
       try {
+        if (owned && wrapped) {
+          const viewKey = await reader.decryptOwn(wrapped);
+          if (!validDocumentKey(viewKey))
+            throw new Error("INVALID_DOCUMENT_KEY");
+          // Verify the key against the signed roster before querying its room.
+          metadata(decryptView(e.content, viewKey));
+          candidates.set(root, { naddr, meta: { viewKey } });
+          continue;
+        }
         const meta = metadata(await reader.decryptOwn(e.content));
-        if (
-          validDocumentKey(meta.viewKey) ||
-          documentPointer(naddr).pubkey === reader.pubkey
-        )
+        if (validDocumentKey(meta.viewKey) || owned)
           candidates.set(root, { naddr, meta });
       } catch {
         incomplete = true;
       }
     }
+  }
+  // An attached private page already carries an authorized read capability.
+  // Use it for discovery without exposing it through picker results.
+  for (const doc of knownDocuments) {
+    if (!validDocumentKey(doc.viewKey)) continue;
+    const root = documentAddress(doc.naddr);
+    const previous = candidates.get(root);
+    candidates.set(root, {
+      naddr: doc.naddr,
+      meta: { ...previous?.meta, viewKey: doc.viewKey },
+    });
   }
   const documents: DocumentSummary[] = [];
   const snapshotReader = documentReads(reader, events);

@@ -7,26 +7,35 @@ import {
   DialogContent,
   DialogTitle,
   Stack,
+  MenuItem,
   TextField,
 } from "@mui/material";
+import type { DocumentAccess } from "../../../nostr/documents";
 import { useIntl } from "react-intl";
 
 export function CreateDocumentDialog({
   open,
   busy,
+  isPrivate,
   error,
   onClose,
   onCreate,
 }: {
   open: boolean;
   busy: boolean;
+  isPrivate: boolean;
   error: string | null;
   onClose: () => void;
-  onCreate: (title: string, body: string) => Promise<void>;
+  onCreate: (
+    title: string,
+    body: string,
+    access: DocumentAccess,
+  ) => Promise<void>;
 }) {
   const intl = useIntl();
   const msg = (id: string) => intl.formatMessage({ id });
   const [title, setTitle] = useState("");
+  const [access, setAccess] = useState<"view" | "edit">("view");
   const [body, setBody] = useState("");
   const tooLarge =
     new TextEncoder().encode(`# ${title}\n\n${body}`).length > 60000;
@@ -40,7 +49,29 @@ export function CreateDocumentDialog({
       <DialogTitle>{msg("documents.create")}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          <Alert severity="info">{msg("documents.createNotice")}</Alert>
+          <Alert severity="info">
+            {msg(
+              isPrivate
+                ? "documents.createSharedNotice"
+                : "documents.createNotice",
+            )}
+          </Alert>
+          {isPrivate && (
+            <TextField
+              select
+              label={msg("documents.participantAccess")}
+              value={access}
+              disabled={busy}
+              onChange={(e) => setAccess(e.target.value as "view" | "edit")}
+              helperText={msg(
+                access === "edit" ? "documents.editHelp" : "documents.viewHelp",
+              )}
+              fullWidth
+            >
+              <MenuItem value="view">{msg("documents.viewOnly")}</MenuItem>
+              <MenuItem value="edit">{msg("documents.canEdit")}</MenuItem>
+            </TextField>
+          )}
           <TextField
             autoFocus
             label={msg("documents.title")}
@@ -72,7 +103,7 @@ export function CreateDocumentDialog({
           variant="contained"
           disabled={busy || !title.trim() || tooLarge}
           onClick={async () => {
-            await onCreate(title, body);
+            await onCreate(title, body, isPrivate ? access : "personal");
           }}
         >
           {msg(busy ? "documents.creating" : "documents.createAttach")}

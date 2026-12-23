@@ -18,8 +18,16 @@ const dictionary: NestedObject = {
         "This content is too long. Start with a shorter document and continue editing in Pages.",
       queued:
         "Document saved locally and queued for relay delivery. It may not open in Pages until a relay accepts it.",
+      participantAccess: "Participant access",
+      viewOnly: "View only",
+      canEdit: "Can edit",
+      viewHelp: "Event recipients can read this page. Only you can edit it.",
+      editHelp:
+        "Anyone with this page link can edit the same page in Pages. Share it only with people you trust.",
+      createSharedNotice:
+        "Creates a shared encrypted page and attaches its access link to this private event. The page remains in Pages even if you cancel this event.",
       createNotice:
-        "Creates a personal encrypted document in Pages and attaches it here. Only you have access until you share it in Pages. The document remains in Pages even if you cancel this event.",
+        "Public events attach only the page address. This creates a personal page; use a private event to give participants view or edit access. The page remains in Pages even if you cancel this event.",
       search: "Search documents",
       untitled: "Document",
       brand: "Pages by Form*",
@@ -32,7 +40,7 @@ const dictionary: NestedObject = {
       retry: "Retry",
       addSelected: "Add selected",
       accessWarning:
-        "Attaching a reference does not grant access. Participants may need an existing Pages share link or access on their Pages account.",
+        "Existing documents selected from My Docs keep their current access. To give participants access to a new page, choose View only or Can edit when creating it in a private event.",
       publicWarning:
         "Public events publish only the document address. Private titles and share credentials are never included.",
       authorize:

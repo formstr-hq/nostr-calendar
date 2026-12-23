@@ -1,4 +1,4 @@
-import { Alert, Button, Stack, Typography } from "@mui/material";
+import { Alert, ListItemButton, Stack, Typography } from "@mui/material";
 import DescriptionOutlined from "@mui/icons-material/DescriptionOutlined";
 import { useIntl } from "react-intl";
 import { buildDocumentUrl } from "../../../utils/documentLink";
@@ -22,7 +22,15 @@ export function EventDocuments({
         const url = buildDocumentUrl(doc, isPrivate);
         return (
           <Stack key={doc.naddr} spacing={1}>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <ListItemButton
+              component="a"
+              href={url ?? undefined}
+              disabled={!url}
+              target="_blank"
+              rel="noopener noreferrer"
+              referrerPolicy="no-referrer"
+              sx={{ gap: 1, borderRadius: 1 }}
+            >
               <DescriptionOutlined />
               <Typography
                 sx={{ overflowWrap: "anywhere", minWidth: 0, flex: 1 }}
@@ -31,18 +39,7 @@ export function EventDocuments({
                   ? doc.title
                   : intl.formatMessage({ id: "documents.untitled" })}
               </Typography>
-              {url && (
-                <Button
-                  component="a"
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  referrerPolicy="no-referrer"
-                >
-                  {intl.formatMessage({ id: "documents.open" })}
-                </Button>
-              )}
-            </Stack>
+            </ListItemButton>
             <Typography variant="caption">
               {intl.formatMessage({ id: "documents.brand" })}
             </Typography>

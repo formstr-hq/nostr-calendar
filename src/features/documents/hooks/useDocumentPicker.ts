@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchMyDocuments, createDocument } from "../../../nostr/documents";
+import {
+  fetchMyDocuments,
+  createDocument,
+  type DocumentAccess,
+} from "../../../nostr/documents";
 import type { DocumentSummary } from "../../../nostr/documentDiscovery";
 import { useRelayStore } from "../../../stores/relays";
 import { useUser } from "../../../stores/user";
@@ -39,10 +43,14 @@ export function useDocumentPicker(
     setDocuments([]);
     setError(null);
     try {
-      const result = await fetchMyDocuments(relays, (doc) => {
-        if (current === generation.current)
-          setDocuments((previous) => [...previous, doc]);
-      });
+      const result = await fetchMyDocuments(
+        relays,
+        (doc) => {
+          if (current === generation.current)
+            setDocuments((previous) => [...previous, doc]);
+        },
+        attached,
+      );
       if (current !== generation.current) return;
       setDocuments(result.documents);
       setIncomplete(result.incomplete);
@@ -55,13 +63,17 @@ export function useDocumentPicker(
       }
     }
   };
-  const create = async (title: string, body: string) => {
+  const create = async (
+    title: string,
+    body: string,
+    access: DocumentAccess,
+  ) => {
     if (!pubkey || creating) return false;
     const current = generation.current;
     setCreating(true);
     setError(null);
     try {
-      const result = await createDocument(title, body, pubkey);
+      const result = await createDocument(title, body, pubkey, access);
       if (current !== generation.current) return false;
       onChange([...attached, result.document]);
       setQueued(result.queued);
