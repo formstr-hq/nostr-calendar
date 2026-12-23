@@ -249,7 +249,7 @@ The rumor kind is [NIP-17](https://github.com/nostr-protocol/nips/blob/master/17
 }
 ```
 
-The `a` tag uses the standard NIP-01 parameterized address format: `kind:pubkey:d-tag`. Use `32678` for time-based events and `32681` for day events. The relay hint is the URL of a relay that accepted the private event, so the recipient can fetch it.
+The `a` tag uses the standard NIP-01 parameterized address format: `kind:pubkey:d-tag`. Use `32678` for time-based events and `32681` for day events. The relay hint tells the recipient where to try fetching the private event first. See [Publishing Private Events](#publishing-private-events) for relay selection.
 
 The `signing_nsec` tag is the nsec-encoding of the *same* ephemeral secret key the outer gift wrap (Layer 3) is signed with. It only ever exists inside the encrypted rumor, so only the recipient can read it — see "Recipient Deletion" below for why it's there. Invitations sent before this tag existed simply omit it; treat it as optional.
 
@@ -539,13 +539,18 @@ When publishing a private event (kind `32678` or `32681`), the author MUST choos
 2. Collect their **inbox** (read) relays.
 3. Publish the event to the union of the author's own write relays and all participants' inbox relays.
 
-The **relay hint** stored in the gift wrap rumor and in the calendar list MUST be one of the relays that accepted the event. Prefer a relay that all participants are likely to have read access to.
+When a relay accepts a new private event, the invitation URL, gift wrap rumor
+and calendar list MUST use the same accepting relay as their **relay hint**.
+Calendar uses the first acceptance. If the publish times out or remains
+queued without an acknowledgement, Calendar uses the first configured relay
+or the first default relay as a provisional hint. Recipients may need to
+retry until the event reaches a relay.
 
 ### Sending Gift Wraps
 
 Each new gift wrap (kind `1059`) is addressed to a single recipient and MUST be published to that recipient's inbox relays. The app continues to read legacy kind-`1052` wraps during migration. Do not publish gift wraps only to the author's own relays — the recipient may never see them.
 
-The rumor inside the gift wrap carries a relay hint in its `a` tag. This hint MUST point to a relay that currently hosts the private event, so the recipient can fetch it immediately after unwrapping.
+The rumor inside the gift wrap carries the relay hint selected above in its `a` tag.
 
 ### Relay Hints in Calendar Lists
 
@@ -590,6 +595,24 @@ Use kind `32678` for time-based events (`start`/`end` as Unix timestamps) and ki
    c. Gift Wrap (kind 1059): encrypt seal using ephemeralKey, tags: [["p", recipientPubkey], ["k", "1052"]]
    d. Fetch recipient's NIP-65 inbox relays → publish gift wrap there
 ```
+
+For new private events, the editor can start public NIP-65 reads when a
+participant is selected. It also reads the sender's public profile. Relays
+can see those public-key queries even if the draft is cancelled. No event
+content, view keys or invitations are sent during this preparation.
+The editor reuses pending and completed reads for up to one minute for the
+same sender, relays and worker generation. The worker uses its latest routing
+data at publish time. Only the final participants receive invitations.
+
+Once Save has obtained the event relay hint and sender profile, invitations
+can be signed while recipient relay discovery finishes. The rumor uses the
+already resolved sender pubkey, which must match the signed seal's author.
+The editor waits for recipient discovery before sending any invitation.
+
+The Calendar editor can publish the list update from step 7 alongside the
+signed invitations from step 10. Both depend on the original event's relay
+hint. The editor waits for both publish results and tracks them separately
+for retries.
 
 ### Receiving and Accepting an Invitation
 

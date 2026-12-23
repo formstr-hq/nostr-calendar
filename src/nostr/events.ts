@@ -1,3 +1,4 @@
+import { documentTags } from "../utils/documentLink";
 import {
   Event,
   generateSecretKey,
@@ -19,6 +20,7 @@ import {
   buildSelfSignedDeletion,
 } from "./crypto";
 import { fetchUserProfile } from "./profiles";
+import { createInvitationDiscovery } from "./invitationDiscovery";
 import {
   AddressPointer,
   NAddr,
@@ -84,19 +86,7 @@ export function buildPrivateCalendarEventUrl({
   return `${PUBLIC_APP_BASE_URL}/event/${naddr}?viewKey=${encodeURIComponent(viewKey)}`;
 }
 
-/**
- * Publishes a private calendar event and sends gift-wrap invitations to participants.
- *
- * Flow:
- * 1. Generate a view secret key for encrypting the event content
- * 2. Encrypt event data with NIP-44 using the view key
- * 3. Sign and publish the encrypted event to relays
- * 4. Create gift-wrap invitations (NIP-59) for each participant
- * 5. Add the event reference to the user's selected calendar list
- *
- * The event reference includes the viewKey so it can be decrypted later
- * when loading events from the calendar list.
- */
+/** Encrypt and sign a private event without publishing it. */
 async function preparePrivateCalendarEvent(
   event: ICalendarEvent,
   dTag: string,
@@ -120,6 +110,8 @@ async function preparePrivateCalendarEvent(
   if (event.notificationPreference) {
     eventData.push(["notification", event.notificationPreference]);
   }
+
+  eventData.push(...documentTags(event.documents, true));
 
   event.forms?.forEach((form) => {
     if (!form?.naddr) return;
@@ -175,34 +167,33 @@ async function preparePrivateCalendarEvent(
   };
 }
 
-export async function publishPrivateCalendarEvent(
+interface PrivateEventOptions {
+  discovery?: ReturnType<typeof createInvitationDiscovery>;
+  onAcceptedRelays?: (url: string) => void;
+  onRelayComplete?: (url: string, success: boolean) => void;
+  /** A booking request can supply its own d-tag and nsec view key. */
+  existingDTag?: string;
+  existingViewKey?: string;
+  invitationGiftWrapTags?: string[][];
+  /** Bulk imports reuse the signer pubkey and limit the wait per publish. */
+  userPublicKey?: string;
+  timeoutMs?: number;
+}
+
+/** Publish the event and sign its invitations. The caller sends the returned
+ * gift wraps and saves the calendar reference, both using the same relay hint. */
+export async function publishPrivateEventAndPrepareInvites(
   event: ICalendarEvent,
   {
     onAcceptedRelays,
     onRelayComplete,
-    onInviteRelayComplete,
     existingDTag,
     existingViewKey,
     invitationGiftWrapTags = [],
     userPublicKey: userPublicKeyParam,
     timeoutMs,
-  }: {
-    onAcceptedRelays?: (url: string) => void;
-    onRelayComplete?: (url: string, success: boolean) => void;
-    /** Relay outcomes for the gift-wrap invitations, reported separately from
-     * the main event publish above (`onRelayComplete`). */
-    onInviteRelayComplete?: (url: string, success: boolean) => void;
-    /** Optional pre-generated d-tag (e.g. from a booking request) */
-    existingDTag?: string;
-    /** Optional nsec view key provided by the booker — reuse instead of generating a new one */
-    existingViewKey?: string;
-    /** Optional public tags to place on the invitation gift wraps. */
-    invitationGiftWrapTags?: string[][];
-    /** Optional user public key to avoid re-fetching */
-    userPublicKey?: string;
-    /** Optional publish timeout in ms */
-    timeoutMs?: number;
-  },
+    discovery = createInvitationDiscovery(),
+  }: PrivateEventOptions,
 ) {
   const viewSecretKey = existingViewKey
     ? (nip19.decode(existingViewKey as `nsec1${string}`).data as Uint8Array)
@@ -220,10 +211,13 @@ export async function publishPrivateCalendarEvent(
       userPublicKeyParam,
     );
 
-  // Capture which relay accepts the event to use as a hint in invitations
-  // and the creator's calendar list entry, so recipients can fetch from there.
+  const targetPubKeys = Array.from(new Set(event.participants));
+  const viewKey = nip19.nsecEncode(viewSecretKey);
+  const lookups = targetPubKeys.length
+    ? discovery.lookup(userPublicKey, targetPubKeys)
+    : undefined;
   let publishedRelayHint = "";
-  await publishSignedEvent(signedEvent, {
+  const published = publishSignedEvent(signedEvent, {
     onAcceptedRelays: (url) => {
       if (!publishedRelayHint) publishedRelayHint = url;
       onAcceptedRelays?.(url);
@@ -232,17 +226,14 @@ export async function publishPrivateCalendarEvent(
     timeoutMs,
   });
 
-  // Gift-wrap the event keys to each participant (including the creator).
-  // Only query profiles and relay lists if there are actual participants.
-  const targetPubKeys = Array.from(new Set([...event.participants]));
-  let giftWraps: { giftWrap: Event; participant: string }[] = [];
-
-  if (targetPubKeys.length > 0) {
-    const [userProfile] = await Promise.all([
-      fetchUserProfile(userPublicKey),
-      fetchRelayLists(targetPubKeys),
-    ]);
-    const senderName = getSenderDisplayName(userProfile, userPublicKey);
+  // Signing requires the event hint and sender name, but not the recipients'
+  // relay lists. Finish discovery before handing any wraps to the publisher.
+  async function prepareInvitations() {
+    const [userProfile] = await Promise.all([lookups?.profile, published]);
+    // A queued or timed-out publish still needs a consistent fetch hint.
+    publishedRelayHint ||= getRelays()[0] || defaultRelays[0] || "";
+    if (!lookups) return [];
+    const senderName = getSenderDisplayName(userProfile ?? null, userPublicKey);
     const invitationMessage = buildInvitationMessage(
       senderName,
       event.title,
@@ -250,14 +241,13 @@ export async function publishPrivateCalendarEvent(
         kind: eventKind,
         pubkey: signedEvent.pubkey,
         dTag,
-        viewKey: nip19.nsecEncode(viewSecretKey),
-        relayHint:
-          publishedRelayHint || getRelays()[0] || defaultRelays[0] || "",
+        viewKey,
+        relayHint: publishedRelayHint,
       }),
     );
-    giftWraps = await Promise.all(
-      targetPubKeys.map(async (participant) => {
-        const giftWrapEvent = await wrapEvent(
+    return Promise.all(
+      targetPubKeys.map((participant) =>
+        wrapEvent(
           (signingNsec) => ({
             pubkey: userPublicKey,
             created_at: Math.floor(Date.now() / 1000),
@@ -268,9 +258,9 @@ export async function publishPrivateCalendarEvent(
               [
                 "a",
                 `${eventKind}:${signedEvent.pubkey}:${dTag}`,
-                publishedRelayHint || getRelays()[0] || defaultRelays[0] || "",
+                publishedRelayHint,
               ],
-              ["viewKey", nip19.nsecEncode(viewSecretKey)],
+              ["viewKey", viewKey],
               ["signing_nsec", signingNsec],
             ],
           }),
@@ -280,19 +270,14 @@ export async function publishPrivateCalendarEvent(
             ...invitationGiftWrapTags,
             ["k", EventKinds.CalendarEventOuterGiftWrap.toString()],
           ],
-        );
-        return { giftWrap: giftWrapEvent, participant };
-      }),
-    );
-    await Promise.all(
-      giftWraps.map(({ giftWrap: gw }) =>
-        publishSignedEvent(gw, {
-          onRelayComplete: onInviteRelayComplete,
-          timeoutMs,
-        }),
+        ),
       ),
     );
   }
+  const [giftWraps] = await Promise.all([
+    prepareInvitations(),
+    lookups?.routing,
+  ]);
 
   // Add the event reference to the creator's calendar list.
   // The ref includes the viewKey and relay hint so the event can be
@@ -301,18 +286,37 @@ export async function publishPrivateCalendarEvent(
     kind: eventKind,
     authorPubkey: userPublicKey,
     eventDTag: dTag,
-    relayUrl: publishedRelayHint || getRelays()[0] || defaultRelays[0] || "",
-    viewKey: nip19.nsecEncode(viewSecretKey),
+    relayUrl: publishedRelayHint,
+    viewKey,
   });
 
   return {
     eventRef,
     authorPubkey: userPublicKey,
     calendarEvent: signedEvent,
-    giftWraps: giftWraps.map(({ giftWrap: gw }) => gw),
+    giftWraps,
     dTag,
-    viewKey: nip19.nsecEncode(viewSecretKey),
+    viewKey,
   };
+}
+
+/** Bookings and bulk imports publish any invitations before returning the event ref. */
+export async function publishPrivateCalendarEvent(
+  event: ICalendarEvent,
+  options: PrivateEventOptions & {
+    onInviteRelayComplete?: (url: string, success: boolean) => void;
+  },
+) {
+  const result = await publishPrivateEventAndPrepareInvites(event, options);
+  await Promise.all(
+    result.giftWraps.map((wrap) =>
+      publishSignedEvent(wrap, {
+        onRelayComplete: options.onInviteRelayComplete,
+        timeoutMs: options.timeoutMs,
+      }),
+    ),
+  );
+  return result;
 }
 
 export async function editPrivateCalendarEvent(
@@ -553,7 +557,7 @@ export function viewPrivateEvent(calendarEvent: Event, viewKey: string) {
       tags: decryptedTags,
     }; // Return the decrypted event details
   } catch (error) {
-    logger.error("Could not decrypt event", calendarEvent, viewKey, error);
+    logger.error("Could not decrypt event", calendarEvent.id, error);
   }
   return null;
 }
@@ -623,6 +627,7 @@ export const publishPublicCalendarEvent = async (
   const pubKey = await getUserPublicKey();
   const id = getPersistedCalendarEventId(event.id) ?? uuid();
   const tags = [
+    ...documentTags(event.documents, false),
     ["title", event.title],
     ["d", id],
     ["start", String(Math.floor(event.begin / 1000))],

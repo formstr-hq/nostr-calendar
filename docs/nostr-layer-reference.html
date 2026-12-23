@@ -263,6 +263,8 @@
         <tr><td class="k">1058</td><td>Booking response outer gift wrap</td><td class="spec">pre-NIP-17</td><td>same dual role as 1052, for booking responses</td></tr>
         <tr><td class="k">84</td><td>Participant removal</td><td class="spec">legacy tombstone</td><td>read-only, never published</td></tr>
         <tr><td class="k">10002</td><td>Relay list</td><td class="spec">NIP-65</td><td>identity / routing</td></tr>
+        <tr><td class="k">33457</td><td>Pages document</td><td class="spec">Pages v2</td><td>document discovery and creation</td></tr>
+        <tr><td class="k">34579</td><td>Pages metadata / roster</td><td class="spec">Pages v2</td><td>owner-encrypted view-only metadata or an editable roster with <code>owner_view_key</code></td></tr>
         <tr><td class="k">30078</td><td>Application data</td><td class="spec">NIP-78</td><td>settings sync</td></tr>
         <tr><td class="k">1984</td><td>Report</td><td class="spec">NIP-56</td><td>shared</td></tr>
         <tr><td class="k">32678</td><td>Private calendar event</td><td class="spec">custom</td><td>calendar</td></tr>
@@ -303,7 +305,7 @@
         </div>
         <div class="field"><span class="label">Encryption</span><p><code>selfEncrypt</code>: NIP-44 to a freshly generated per-event view keypair (encrypt-to-self with a throwaway key, not the user's real identity). Only holders of the nsec-encoded view key can read the event.</p></div>
         <div class="field"><span class="label">Participants</span><p>Each participant (creator included) gets a NIP-59 gift wrap invitation — see <a href="#f-invite">Invitations</a>. Email guests (<code>guest_email</code>) are instead invited by mail through the bridge — see <a href="#f-email-invite">Email guest invitations</a>.</p></div>
-        <div class="field"><span class="label">Relays</span><p><code>publishSignedEvent</code> → worker routing (user relays ∪ author outbox ∪ recipient inbox). NIP-65 lists for invited pubkeys are fetched first to warm outbox routing before the gift wraps go out.</p></div>
+        <div class="field"><span class="label">Relays</span><p><code>publishSignedEvent</code> → worker routing (user relays ∪ author outbox ∪ recipient inbox). Selecting participants for a new private event starts public NIP-65 relay lookups and a sender profile lookup. The editor reuses results for up to one minute for the same sender, relay settings and worker. Save signs invitations for the final participants while routing lookups finish. The rumor author must match the signed seal. A new event’s invitation URL, rumor and calendar entry share the first accepting relay’s URL. If the publish returns without acceptance, they use the first configured relay or the first default relay as a provisional hint. After discovery, the editor publishes the invitation wraps and calendar list concurrently and tracks both results separately.</p></div>
       </article>
 
       <article class="flow" id="f-pub-create">
@@ -450,6 +452,20 @@
         <div class="field"><span class="label">Mutations</span><p>Add/remove/move-between-lists all read-modify-republish the whole list event — no partial updates. A move publishes the destination addition before removing the source reference, so a failed source update leaves the event in a calendar.</p></div>
         <div class="field"><span class="label">Deletion</span><p>NIP-09 kind 5 with <code>a</code> (list coordinate) and <code>e</code> (last known id).</p></div>
         <div class="callout"><span class="label">No public/followable calendars</span><p>There is no NIP-51-style public list, and no mechanism to subscribe to someone else's calendar — 32123 lists are private and single-owner only.</p></div>
+      </article>
+
+      <article class="flow" id="f-documents">
+        <h3>Pages document attachments</h3>
+        <p>Each attachment points to the owner’s kind <code>33457</code> root across revisions. Public events store only <code>["document", naddr]</code>. Private events store <code>["document", naddr, viewKey-or-empty, title-or-empty]</code> inside encrypted content. Selecting an existing page adds a reference without changing access.</p>
+        <p><strong>Create document</strong> signs encrypted Markdown with a UUID in <code>d</code>. For public events the signer encrypts to the owner. For private events Calendar generates a fresh viewKey, encrypts the Markdown using its NIP-44 self-conversation and signs kind <code>34579</code> with <code>d=33457:&lt;owner&gt;:&lt;document-id&gt;</code>.</p>
+        <ul>
+          <li><strong>View only</strong> (default) uses only the <code>d</code> tag on both records. The owner’s signer encrypts <code>{"tags":[],"viewKey":"&lt;hex&gt;"}</code> to itself as the metadata content.</li>
+          <li><strong>Can edit</strong> adds <code>["a", getPublicKey(viewKey)]</code> to the document. The owner encrypts the open v2 roster with the viewKey. The roster tag <code>["owner_view_key", ciphertext]</code> holds the 64-character hex viewKey encrypted to the owner with NIP-44. Pages regenerates the tag each time it writes the roster.</li>
+        </ul>
+        <p>Calendar signs all required records before publishing. If any record receives no relay acceptance, the editor shows a queued delivery notice. Cancelling the event leaves the page in Pages.</p>
+        <p><strong>My Docs</strong> fetches authored documents, metadata and kind <code>5</code> deletions together. It queues signer decryptions and batches shared lookups. For owner recovery it verifies that the latest roster author owns the root and that the decrypted tag opens that roster. A key from a private attachment can be used directly. Restricted groups use the roster’s editor list. Open groups use the room tag. Picker results omit keys.</p>
+        <p>Document rows open <code>https://pages.formstr.app/doc/&lt;naddr&gt;</code> with a <code>#&lt;nkeys&gt;</code> fragment only for keyed private attachments. Forwarding the link grants its access. Removing someone from the event does not revoke their link.</p>
+        <p>Existing pages need no conversion. Untagged rosters open with a known key or link. Clients that discard unknown tags can drop the owner tag or event attachments on save. See <code>nips/NIP-Calendar-Documents.md</code>.</p>
       </article>
 
       <article class="flow" id="f-forms">
