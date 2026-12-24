@@ -34,6 +34,7 @@ function staticTitleFor(pathname: string): string {
   if (pathname.startsWith("/settings")) return "Settings";
   if (pathname.startsWith("/schedule")) return "Scheduling";
   if (pathname.startsWith("/event")) return "Event";
+  if (pathname.startsWith("/local-event")) return "Event";
   return "Calendar";
 }
 

@@ -8,6 +8,9 @@ export enum ROUTES {
   EventPage = "/event/:naddr",
   EditEventPage = "/event/edit/:naddr",
   EditDeviceEventPage = "/event/edit/device/:eventId",
+  /** Details of an event already on this device (Nostr cache or device
+   * calendar), by local id. Opened from home-screen widget taps. */
+  LocalEventPage = "/local-event/:eventId",
   DuplicateEventPage = "/event/duplicate/:naddr",
   WeekCalendar = "/w/:year/:startDayOfWeek",
   DayCalendar = "/d/:year/:month/:day",

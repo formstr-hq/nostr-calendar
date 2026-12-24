@@ -1,5 +1,12 @@
 const PUBLIC_ROUTE_PATTERNS = [/^\/event\/[^/]+$/, /^\/schedule\/[^/]+$/];
 
+/**
+ * Routes a native deep link may open that are NOT public: home-screen widget
+ * taps link to an on-device event's details page (iOS delivers them as URLs).
+ * Logged-out visitors still can't render these — that's `isPublicAppPath`.
+ */
+const NATIVE_DEEP_LINK_ONLY_PATTERNS = [/^\/local-event\/[^/]+$/];
+
 function normalizePathname(pathname: string) {
   if (!pathname) return "/";
   if (pathname.length > 1 && pathname.endsWith("/")) {
@@ -28,6 +35,13 @@ export function isGuestAppPath(pathname: string) {
   return matchesRoutePattern(pathname, GUEST_ROUTE_PATTERNS);
 }
 
+function isNativeDeepLinkPath(pathname: string) {
+  return (
+    isPublicAppPath(pathname) ||
+    matchesRoutePattern(pathname, NATIVE_DEEP_LINK_ONLY_PATTERNS)
+  );
+}
+
 export function extractAppRouteFromUrl(url: string) {
   if (!url) return null;
 
@@ -39,14 +53,14 @@ export function extractAppRouteFromUrl(url: string) {
     ];
 
     for (const candidate of candidates) {
-      if (isPublicAppPath(candidate)) {
+      if (isNativeDeepLinkPath(candidate)) {
         return `${candidate}${parsed.search}${parsed.hash}`;
       }
     }
   } catch {
     if (url.startsWith("/")) {
       const [pathname] = url.split(/[?#]/, 1);
-      if (isPublicAppPath(pathname)) {
+      if (isNativeDeepLinkPath(pathname)) {
         return url;
       }
     }

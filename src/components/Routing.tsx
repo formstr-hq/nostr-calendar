@@ -4,6 +4,7 @@ import { EditEventPage } from "./EditEventPage";
 import { EditDeviceEventPage } from "./EditDeviceEventPage";
 import { DuplicateEventPage } from "./DuplicateEventPage";
 import { NotificationEventPage } from "./NotificationEventPage";
+import { LocalEventPage } from "./LocalEventPage";
 import { ROUTES } from "../utils/routingHelper";
 import { Index } from "./Index";
 import Calendar from "./Calendar";
@@ -35,6 +36,7 @@ export const Routing = () => {
         path="/notification-event/:eventId"
         element={<NotificationEventPage />}
       />
+      <Route path={ROUTES.LocalEventPage} element={<LocalEventPage />} />
       <Route path={ROUTES.Notifications} element={<InvitationPanel />} />
       <Route
         path={ROUTES.SchedulingPageCreate}

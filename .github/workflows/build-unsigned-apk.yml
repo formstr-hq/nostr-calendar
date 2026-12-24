@@ -1,0 +1,125 @@
+name: Build Unsigned APK
+run-name: Build ${{ inputs.version }}
+
+# Manual dispatch from the Formstr Deployer (or GitHub Actions): builds a
+# release APK without signing for the supplied x.y.z version and uploads it as
+# the `unsigned-apk` artifact. The deployer pulls this artifact, signs it with
+# the app vault keystore, and attaches the signed APK to a GitHub release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (x.y.z)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unsigned-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Validate version and compute versionCode
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$INPUT_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::version must be x.y.z (got '$INPUT_VERSION')"
+            exit 1
+          fi
+          major=$((10#${BASH_REMATCH[1]}))
+          minor=$((10#${BASH_REMATCH[2]}))
+          patch=$((10#${BASH_REMATCH[3]}))
+          if (( minor > 99 || patch > 99 )); then
+            echo "::error::minor and patch version components must be between 0 and 99"
+            exit 1
+          fi
+          version="${major}.${minor}.${patch}"
+          version_code=$((major * 10000 + minor * 100 + patch))
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+          echo "Building $version (versionCode $version_code)"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build web app and sync Capacitor
+        run: |
+          pnpm build
+          pnpm cap sync android
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      # The ubuntu runner already ships the Android SDK. Calling sdkmanager
+      # directly avoids setup-android@v3, which tries to install the removed
+      # "tools" package and fails on current cmdline-tools.
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ -z "${ANDROID_HOME:-}" ]; then
+            echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          fi
+          if [ -z "${ANDROID_SDK_ROOT:-}" ]; then
+            echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+          fi
+          sdkmanager_bin="$(command -v sdkmanager || true)"
+          if [ -z "$sdkmanager_bin" ]; then
+            sdkmanager_bin="$(find "$sdk_root" -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          fi
+          yes | "$sdkmanager_bin" --licenses >/dev/null || true
+          "$sdkmanager_bin" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      # No keystorePropertiesFile is passed, so the release build type has no
+      # signingConfig and Gradle emits an unsigned release APK.
+      - name: Build unsigned release APK and AAB
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease bundleRelease --no-daemon --console=plain \
+            -PappVersionName="${{ steps.version.outputs.version }}" \
+            -PappVersionCode="${{ steps.version.outputs.version_code }}"
+
+      - name: Collect unsigned APK/AAB artifact
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          mkdir -p build-artifact
+          cp android/app/build/outputs/apk/release/app-release*.apk build-artifact/
+          cp android/app/build/outputs/bundle/release/app-release*.aab build-artifact/
+          printf '{"version":"%s","versionCode":%s}\n' "$VERSION" "$VERSION_CODE" > build-artifact/build-info.json
+
+      - name: Upload unsigned APK/AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-apk
+          path: build-artifact/
+          if-no-files-found: error
+          retention-days: 90

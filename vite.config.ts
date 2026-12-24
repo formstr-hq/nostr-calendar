@@ -47,6 +47,8 @@ export default defineConfig({
       workbox: {
         // Cache all static assets for offline use
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff,woff2}"],
+        // The main bundle is slightly above Workbox's 2 MiB default.
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
       devOptions: {
         enabled: true,

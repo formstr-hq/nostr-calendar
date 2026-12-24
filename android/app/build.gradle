@@ -47,8 +47,13 @@ android {
 
         def packageJson = new groovy.json.JsonSlurper().parse(file('../../package.json'))
         def (major, minor, patch) = packageJson.version.tokenize('.').collect { it.toInteger() }
-        versionCode = major * 10000 + minor * 100 + patch
-        versionName = packageJson.version
+        def defaultVersionCode = major * 10000 + minor * 100 + patch
+        versionCode = project.hasProperty('appVersionCode')
+            ? project.property('appVersionCode').toString().toInteger()
+            : defaultVersionCode
+        versionName = project.hasProperty('appVersionName')
+            ? project.property('appVersionName').toString()
+            : packageJson.version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
