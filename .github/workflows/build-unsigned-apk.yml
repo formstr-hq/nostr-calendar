@@ -55,7 +55,7 @@ jobs:
             exit 1
           fi
           version="${major}.${minor}.${patch}"
-          version_code=$((major * 10000 + minor * 100 + patch))
+          version_code=$((major * 1000000 + minor * 10000 + patch))
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
           echo "Building $version (versionCode $version_code)"
@@ -112,8 +112,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build-artifact
-          cp android/app/build/outputs/apk/release/app-release*.apk build-artifact/
-          cp android/app/build/outputs/bundle/release/app-release*.aab build-artifact/
+          cp android/app/build/outputs/apk/release/app-release*.apk \
+            "build-artifact/nostr-calendar-v${VERSION}.apk"
+          cp android/app/build/outputs/bundle/release/app-release*.aab \
+            "build-artifact/nostr-calendar-v${VERSION}.aab"
           printf '{"version":"%s","versionCode":%s}\n' "$VERSION" "$VERSION_CODE" > build-artifact/build-info.json
 
       - name: Upload unsigned APK/AAB
@@ -131,8 +133,13 @@ jobs:
         run: |
           set -euo pipefail
           tag="v${VERSION}"
-          notes="Unsigned Android release build of nostr-calendar ${VERSION}. Signing and promotion are done by the Formstr Deployer; this build is not signed yet."
+          notes="Unsigned Android release build of nostr-calendar ${VERSION}."
           if gh release view "$tag" >/dev/null 2>&1; then
+            prerelease=$(gh release view "$tag" --json isPrerelease -q .isPrerelease)
+            if [ "$prerelease" != "true" ]; then
+              echo "::error::release $tag already exists and is stable; refusing to overwrite it"
+              exit 1
+            fi
             gh release upload "$tag" build-artifact/*.apk build-artifact/*.aab --clobber
           else
             gh release create "$tag" build-artifact/*.apk build-artifact/*.aab \
