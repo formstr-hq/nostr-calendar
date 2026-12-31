@@ -162,9 +162,15 @@ function parseVEvent(eventLines: string[]): ParsedVEventResult | null {
   let uid = "";
   let recurrenceId = "";
   let isAllDay = false;
+  let inAlarm = false;
 
   for (const line of eventLines) {
     const trimmed = line.trim();
+
+    // A VALARM has its own DESCRIPTION, DURATION etc. They are not the event's.
+    if (trimmed === "BEGIN:VALARM") inAlarm = true;
+    if (trimmed === "END:VALARM") inAlarm = false;
+    if (inAlarm) continue;
 
     // Split on first colon, but handle properties with parameters (e.g. DTSTART;TZID=...)
     const colonIdx = trimmed.indexOf(":");
@@ -209,8 +215,9 @@ function parseVEvent(eventLines: string[]): ParsedVEventResult | null {
         durationMs = parseICSDuration(value);
         break;
       case "LOCATION":
+        // "\\," is a comma inside the text, not a separator.
         location = value
-          .split(",")
+          .split(/(?<!\\),/)
           .map((l) => l.replace(/\\,/g, ",").trim())
           .filter(Boolean);
         break;

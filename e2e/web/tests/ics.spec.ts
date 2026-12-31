@@ -400,3 +400,39 @@ END:VCALENDAR`,
 });
 
 
+
+test("imported .ics keeps its description and escaped commas in the location", async ({
+  authedPage: page,
+}) => {
+  const content = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:alarm-and-commas@example.com
+DTSTART:20270310T100000Z
+DTEND:20270310T110000Z
+SUMMARY:ICS Alarm Meeting
+DESCRIPTION:Real agenda
+LOCATION:1 Main St\\, Springfield\\, IL
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:This is an event reminder
+TRIGGER:-PT30M
+END:VALARM
+END:VEVENT
+END:VCALENDAR`;
+
+  await page.evaluate((icsContent) => {
+    window.dispatchEvent(
+      new CustomEvent("icsFileReceived", { detail: icsContent }),
+    );
+  }, content);
+
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByTestId("event-title")).toHaveValue(
+    "ICS Alarm Meeting",
+  );
+  await expect(dialog.getByText("Real agenda")).toBeVisible();
+  await expect(
+    dialog.locator('input[value="1 Main St, Springfield, IL"]'),
+  ).toBeVisible();
+});
