@@ -128,7 +128,9 @@ async function createRumor(
     tags: [],
     ...event,
     id: "",
-    pubkey: await signer.getPublicKey(),
+    // Invitation builders already resolved this signer for the event. Avoid
+    // another extension request per recipient and check the seal below.
+    pubkey: event.pubkey ?? (await signer.getPublicKey()),
   };
   rumor.id = getEventHash(rumor);
   return rumor;
@@ -199,6 +201,7 @@ export async function wrapEventAs(
     typeof event === "function" ? event(nip19.nsecEncode(randomKey)) : event;
   const rumor = await createRumor(resolvedEvent, signer);
   const seal = await createSeal(rumor, recipientPublicKey, signer);
+  if (seal.pubkey !== rumor.pubkey) throw new Error("SEAL_AUTHOR_MISMATCH");
   return createWrap(seal, recipientPublicKey, kind, extraTags, randomKey);
 }
 

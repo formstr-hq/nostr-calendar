@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useIntl } from "react-intl";
 import type { ICalendarEvent } from "../../../utils/types";
 import type { ICalendarList } from "../../../utils/calendarListTypes";
 import {
   editPrivateCalendarEvent,
-  publishPrivateCalendarEvent,
+  publishPrivateEventAndPrepareInvites,
   publishPublicCalendarEvent,
 } from "../../../nostr/events";
 import { publishSignedEvent } from "../../../nostr/core";
+import { createInvitationDiscovery } from "../../../nostr/invitationDiscovery";
+import { useUser } from "../../../stores/user";
 import { publishCalendarList } from "../../../nostr/calendars";
 import { getRelays } from "../../../common/relayConfig";
 import { EventKinds } from "../../../nostr/kinds";
@@ -51,6 +53,7 @@ import type { Event } from "nostr-tools";
 const EVENT_SAVE_FLOW_ID = "event-save";
 
 interface UseEventSaveOptions {
+  open: boolean;
   mode: "create" | "edit";
   initialEvent: ICalendarEvent | null;
   eventDetails: ICalendarEvent;
@@ -65,6 +68,7 @@ interface UseEventSaveOptions {
 }
 
 export function useEventSave({
+  open,
   mode,
   initialEvent,
   eventDetails,
@@ -84,6 +88,15 @@ export function useEventSave({
   const [retryingStepId, setRetryingStepId] = useState<string | null>(null);
   const flow = usePublishActivity(EVENT_SAVE_FLOW_ID);
   const steps = flow?.steps ?? [];
+  const sender = useUser((state) => state.user?.pubkey);
+  const [discovery] = useState(createInvitationDiscovery);
+  const { participants, source } = eventDetails;
+  useEffect(() => {
+    if (!open || mode !== "create" || !isPrivate || source === "device") return;
+    if (sender && participants.length) {
+      discovery.preload(sender, uniqueParticipants(participants));
+    }
+  }, [open, mode, isPrivate, source, sender, participants, discovery]);
 
   const handleSave = async () => {
     const relaysToPublish = getRelays();
@@ -267,10 +280,9 @@ export function useEventSave({
           });
         } else {
           let createResult: Awaited<
-            ReturnType<typeof publishPrivateCalendarEvent>
+            ReturnType<typeof publishPrivateEventAndPrepareInvites>
           > | null = null;
-          let inviteStepStarted = false;
-          let addToCalendarStarted = false;
+          let addedToCalendar = false;
 
           stepDefs.push({
             id: "publish-event",
@@ -284,11 +296,13 @@ export function useEventSave({
                 });
                 return;
               }
-              createResult = await publishPrivateCalendarEvent(eventToSave, {
-                onRelayComplete: callbacks.onRelayComplete,
-                onInviteRelayComplete: (url, ok) =>
-                  callbacks.reportRelayOutcome("invite-participants", url, ok),
-              });
+              createResult = await publishPrivateEventAndPrepareInvites(
+                eventToSave,
+                {
+                  discovery,
+                  onRelayComplete: callbacks.onRelayComplete,
+                },
+              );
               const { eventDTag, relayUrl, viewKey, kind } = parseEventRef(
                 createResult.eventRef,
               );
@@ -310,11 +324,8 @@ export function useEventSave({
               labelId: "event.step.inviteParticipants",
               relays: relaysToPublish,
               blocking: true,
+              parallelGroup: "private-event-delivery",
               run: async (callbacks) => {
-                if (!inviteStepStarted) {
-                  inviteStepStarted = true;
-                  return;
-                }
                 if (!createResult || createResult.giftWraps.length === 0)
                   return;
                 await Promise.all(
@@ -333,9 +344,9 @@ export function useEventSave({
             labelId: "event.step.addToCalendar",
             relays: relaysToPublish,
             blocking: true,
+            parallelGroup: "private-event-delivery",
             run: async (callbacks) => {
-              if (!addToCalendarStarted) {
-                addToCalendarStarted = true;
+              if (!addedToCalendar) {
                 if (!createResult) return;
                 await useCalendarLists
                   .getState()
@@ -346,6 +357,7 @@ export function useEventSave({
                       onRelayComplete: callbacks.onRelayComplete,
                     },
                   );
+                addedToCalendar = true;
                 return;
               }
               // Retry: addEventToCalendar no-ops once the ref is already

@@ -250,6 +250,7 @@ export function EventEditor({
     totalCount,
     showRelayDetailsButton,
   } = useEventSave({
+    open,
     mode,
     initialEvent,
     eventDetails,
