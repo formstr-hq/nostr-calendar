@@ -2,9 +2,9 @@ name: Build Unsigned APK
 run-name: Build ${{ inputs.version }}
 
 # Manual dispatch from the Formstr Deployer (or GitHub Actions): builds a
-# release APK without signing for the supplied x.y.z version and uploads it as
-# the `unsigned-apk` artifact. The deployer pulls this artifact, signs it with
-# the app vault keystore, and attaches the signed APK to a GitHub release.
+# release APK/AAB without signing for the supplied x.y.z version, uploads them
+# as the `unsigned-apk` artifact, and publishes an unsigned GitHub pre-release
+# (tag v<x.y.z>) for the deployer to sign and promote to stable.
 on:
   workflow_dispatch:
     inputs:
@@ -14,7 +14,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: unsigned-apk-${{ github.ref }}
@@ -123,3 +123,21 @@ jobs:
           path: build-artifact/
           if-no-files-found: error
           retention-days: 90
+
+      - name: Publish unsigned pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}"
+          notes="Unsigned Android release build of nostr-calendar ${VERSION}. Signing and promotion are done by the Formstr Deployer; this build is not signed yet."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" build-artifact/*.apk build-artifact/*.aab --clobber
+          else
+            gh release create "$tag" build-artifact/*.apk build-artifact/*.aab \
+              --target "${{ github.sha }}" \
+              --title "nostr-calendar ${VERSION}" \
+              --notes "$notes" \
+              --prerelease
+          fi
