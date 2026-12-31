@@ -55,7 +55,7 @@ jobs:
             exit 1
           fi
           version="${major}.${minor}.${patch}"
-          version_code=$((major * 10000 + minor * 100 + patch))
+          version_code=$((major * 1000000 + minor * 10000 + patch))
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
           echo "Building $version (versionCode $version_code)"
@@ -133,6 +133,11 @@ jobs:
           tag="v${VERSION}"
           notes="Unsigned Android release build of nostr-calendar ${VERSION}. Signing and promotion are done by the Formstr Deployer; this build is not signed yet."
           if gh release view "$tag" >/dev/null 2>&1; then
+            prerelease=$(gh release view "$tag" --json isPrerelease -q .isPrerelease)
+            if [ "$prerelease" != "true" ]; then
+              echo "::error::release $tag already exists and is stable; refusing to overwrite it"
+              exit 1
+            fi
             gh release upload "$tag" build-artifact/*.apk build-artifact/*.aab --clobber
           else
             gh release create "$tag" build-artifact/*.apk build-artifact/*.aab \
