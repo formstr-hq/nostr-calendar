@@ -11,6 +11,19 @@ export function guestEmailByPubkey(
   return map;
 }
 
+/**
+ * Everyone the host expects to respond: invitees plus email guests, without
+ * the host. Same people as the participants list.
+ */
+export function eventGuests(event: ICalendarEvent): string[] {
+  const guests = new Set([
+    ...event.participants,
+    ...Object.values(event.guestPubkeys ?? {}),
+  ]);
+  guests.delete(event.user);
+  return [...guests];
+}
+
 /** i18n id for a guest's RSVP status label (falls back to the "via email" tag). */
 export function guestRsvpLabelId(status: RSVPStatus): string {
   switch (status) {

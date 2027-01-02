@@ -455,6 +455,7 @@
       <article class="flow" id="f-forms">
         <h3>Forms attached to an event <span class="kind-badge">kind 30168 / 1069</span></h3>
         <p>Not authored by this app's nostr layer — read-only integration with Formstr. Attachment is a <code>["form", naddr, viewKey?]</code> tag <em>inside the encrypted content</em> of a private event, so attachment itself is invisible to non-participants. Only the form's read-only key is stored, never the admin/response key. Submission (kind 1069 signing) happens inside <code>@formstr/sdk</code>, outside this repo's direct control.</p>
+        <div class="field"><span class="label">Host reads responses</span><p>The event's host sees every 1069 that <code>#a</code>-references the form, latest per pubkey, via <code>FormstrSDK.fetchResponses</code>. Encrypted answers need the form's signing key: when the host opens the responses, it is looked up in their own Formstr forms list (kind 14083, self-encrypted, read with <code>FormstrSDK.fetchMyForms</code>) and kept in memory only, never stored on the event. For a form the host didn't create, only who responded is shown.</p></div>
       </article>
     </section>
 

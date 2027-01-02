@@ -37,7 +37,7 @@
     "@fontsource/inter": "^5.3.0",
     "@formstr/common-ui": "^0.1.2",
     "@formstr/local-relay": "0.6.0",
-    "@formstr/sdk": "^0.2.7",
+    "@formstr/sdk": "^0.2.8",
     "@formstr/signer": "^0.2.2",
     "@khadarvsk/capacitor-secure-storage": "0.0.3",
     "@mui/icons-material": "^7.2.0",
