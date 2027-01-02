@@ -112,14 +112,26 @@ export const useUser = create<{
       isInitializing = true;
       signerManager.registerLoginModal(
         () =>
-          new Promise<void>((resolve) => {
+          new Promise<void>((resolve, reject) => {
             useUser.getState().updateLoginModal(true);
             const unsubscribe = signerManager.onChange(() => {
               if (signerManager.getUser()) {
-                unsubscribe();
+                cleanup();
                 resolve();
               }
             });
+            // Closing the modal without logging in cancels the action that
+            // asked for a signer, instead of leaving it waiting forever.
+            const unsubscribeModal = useUser.subscribe((state) => {
+              if (!state.showLoginModal && !signerManager.getUser()) {
+                cleanup();
+                reject(new Error("LOGIN_CANCELLED"));
+              }
+            });
+            const cleanup = () => {
+              unsubscribe();
+              unsubscribeModal();
+            };
           }),
       );
       signerManager.onChange(onUserChange);

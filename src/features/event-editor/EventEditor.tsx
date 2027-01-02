@@ -12,6 +12,7 @@ import { ICalendarEvent } from "../../utils/types";
 import { useCalendarLists } from "../../stores/calendarLists";
 import { useTimeBasedEvents } from "../../stores/events";
 import { useUser } from "../../stores/user";
+import { signerManager } from "../../common/signer";
 import { findCalendarForEvent } from "../../utils/calendarListTypes";
 import { isBusyListRangeSupportedForEvent } from "../../utils/busyList";
 import {
@@ -57,6 +58,15 @@ export function EventEditor({
     getBusyListDefaultOptIn(),
   );
   const { user } = useUser();
+
+  // Creating or editing needs an account: ask a logged-out visitor to log in
+  // as soon as the editor opens, and close it if they dismiss the login.
+  useEffect(() => {
+    if (open && !user) signerManager.getSigner().catch(onClose);
+    // onClose is usually an inline callback; re-asking on every render would
+    // stack login requests.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, user]);
   const existingEvents = useTimeBasedEvents((state) => state.events);
   const { calendars } = useCalendarLists();
   const generalSettings = useSettings((state) => state.settings.general);

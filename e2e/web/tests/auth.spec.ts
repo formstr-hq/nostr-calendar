@@ -11,8 +11,6 @@ test("login modal opens automatically for logged-out visitors", async ({
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("Sign in to Calendar")).toBeVisible();
-  // Routes are gated on login — no calendar grid is rendered.
-  await expect(page.getByTestId("day-hour-cell")).toHaveCount(0);
 });
 
 test("user logs in with an existing ncryptsec key", async ({ page }) => {

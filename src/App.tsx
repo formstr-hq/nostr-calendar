@@ -36,7 +36,7 @@ import { useInvitations } from "./stores/invitations";
 import { useBusyList } from "./stores/busyList";
 import { busyListMonthKeysForRange } from "./utils/dateHelper";
 import { useDateWithRouting } from "./hooks/useDateWithRouting";
-import { isPublicAppPath } from "./utils/deepLinks";
+import { isGuestAppPath, isPublicAppPath } from "./utils/deepLinks";
 import { useNativeDeepLinks } from "./hooks/useNativeDeepLinks";
 
 const browserLocale =
@@ -67,6 +67,13 @@ function Application() {
   const { calendars, isLoaded: calendarsLoaded } = useCalendarLists();
   const publicRoute = isPublicAppPath(location.pathname);
   const shouldRenderRouting = isInitialized && (Boolean(user) || publicRoute);
+  // Logged-out visitors can use the calendar views; any other page needs a
+  // login (see isGuestAppPath).
+  const needsLogin =
+    isInitialized &&
+    !user &&
+    !publicRoute &&
+    !isGuestAppPath(location.pathname);
   const iosNative = isIOSNative();
 
   useEffect(() => {
@@ -233,6 +240,10 @@ function Application() {
 
     updateLoginModal(true);
   }, [user, isInitialized, updateLoginModal, publicRoute]);
+
+  useEffect(() => {
+    if (needsLogin) updateLoginModal(true);
+  }, [needsLogin, updateLoginModal]);
   useNativeDeepLinks();
 
   return (
@@ -245,14 +256,20 @@ function Application() {
       <BulkImportDialog />
       <LoginModal
         open={showLoginModal}
-        onClose={() => updateLoginModal(false)}
+        onClose={() => {
+          updateLoginModal(false);
+          // Dismissed on a login-only page: go back to the calendar.
+          if (needsLogin && !useUser.getState().user) {
+            navigate("/", { replace: true });
+          }
+        }}
       />
 
       <AppLoadingBar />
 
-      {user && !publicRoute ? (
+      {(user || isInitialized) && !publicRoute ? (
         <AppShell onImportEvent={setImportedEvent}>
-          <Routing />
+          {!needsLogin && <Routing />}
         </AppShell>
       ) : shouldRenderRouting ? (
         // Logged-out visitor on a public route (shared event / booking
